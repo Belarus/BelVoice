@@ -1,42 +1,35 @@
 import jpype
 import jpype.imports
-from jpype.types import *
 import os
 import pooch
+from jpype.types import *
+
 
 def start_jvm():
     if jpype.isJVMStarted():
         return
 
     jar_path = os.environ.get("PHONEMIZATION_BELG2P_JAR")
-    if not jar_path:
-        jar_path = pooch.retrieve(
-            url="https://github.com/Belarus/BelG2P/releases/download/1.0.0/linguistics.BelG2P-1.0.0-jar-with-dependencies.jar",
-            known_hash=None, # Можна дадаць хэш для праверкі цэласнасці
-        )
-
-    # Запускаем JVM
-    jpype.startJVM(
-        classpath=[jar_path],
-        convertStrings=True
-    )
+    if jar_path:
+        jpype.startJVM(classpath=[jar_path], convertStrings=True)
+    else:
+        jpype.startJVM(classpath=[
+            pooch.retrieve(
+                url="https://repo1.maven.org/maven2/io/github/belarus/linguistics.BelG2P/1.1.0/linguistics.BelG2P-1.1.0.jar"),
+            pooch.retrieve(
+                url="https://repo1.maven.org/maven2/io/github/belarus/linguistics.grammardb.common/1.11.0/linguistics.grammardb.common-1.11.0.jar"),
+            pooch.retrieve(
+                url="https://repo1.maven.org/maven2/org/carrot2/morfologik-fsa/2.2.0/morfologik-fsa-2.2.0.jar")
+        ], convertStrings=True)
 
 
 class PhonemizationBelG2P:
     def __init__(self):
         start_jvm()
-
-        from org.alex73.fanetyka.impl import FanetykaConfig
-        from org.alex73.grammardb import GrammarDB2
-        from org.alex73.grammardb import GrammarFinder
-        from org.alex73.fanetyka.impl.str import ToStringIPA2TTS
-
-        db = GrammarDB2.initializeFromJar();
-        self.finder = GrammarFinder(db)
+        from org.alex73.fanetyka.impl import FanetykaText
 
     def convert(self, text: str):
-        from org.alex73.fanetyka.impl import Fanetyka3, FanetykaText
-        from java.util import ArrayList
+        from org.alex73.fanetyka.impl import FanetykaText
 
-        ft = FanetykaText(self.finder, text)
-        return ft.ipa2tts
+        ft = FanetykaText(text)
+        return ft.ipa
