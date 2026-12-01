@@ -1,7 +1,8 @@
 import importlib.resources
-import json
+import dawg
 import re
-from .common import WORD_PATTERN
+from .common import WORD_PATTERN, set_stress_from_start
+
 
 class StressNoHomographs:
     """
@@ -11,8 +12,8 @@ class StressNoHomographs:
 
     def __init__(self):
         dir = importlib.resources.files('belvoice.synth.stress')
-        with (dir.joinpath('stresses-nohomographs.json').open('r', encoding='utf-8') as json_file):
-            self._stresses_nohomographs = json.load(json_file)
+        with (dir.joinpath('stresses-nohomographs.dawg2').open('rb') as dawg_file):
+            self._stresses_nohomographs = dawg.IntDAWG().load(dawg_file)
 
     def apply_stresses(self, text: str) -> str:
         # Знаходзім усе беларускія словы ў тэксце
@@ -34,9 +35,9 @@ class StressNoHomographs:
             word_lower = word.lower()
 
             if word in self._stresses_nohomographs:
-                result += self._stresses_nohomographs[word]
+                result += set_stress_from_start(word, self._stresses_nohomographs[word])
             elif word_lower in self._stresses_nohomographs:
-                result += self._stresses_nohomographs[word_lower]
+                result += set_stress_from_start(word, self._stresses_nohomographs[word_lower])
             else:
                 result += word
 

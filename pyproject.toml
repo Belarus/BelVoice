@@ -16,7 +16,7 @@ license-files = ["LICENSE.md"]
 [project.optional-dependencies]
 
 [tool.setuptools.package-data]
-"*" = ["**/*.json", "**/*.wav"]
+"*" = ["**/*.dawg2", "**/*.wav", "**/*.json", "**/*.safetensors"]
 
 [tool.setuptools]
 package-dir = {"" = "framework"}

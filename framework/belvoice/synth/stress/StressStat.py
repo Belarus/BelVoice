@@ -1,15 +1,13 @@
-import json
 import importlib.resources
+import dawg
 import re
-from .common import WORD_PATTERN, word_match_case
+from .common import WORD_PATTERN, set_stress_from_start
 
 class StressStat:
     def __init__(self):
         dir = importlib.resources.files('belvoice.synth.stress')
-        with (dir.joinpath('stresses-nohomographs.json').open('r', encoding='utf-8') as json_file):
-            self._stresses_nohomographs = json.load(json_file)
-        with (dir.joinpath('stresses-stat.json').open('r', encoding='utf-8') as json_file):
-            self._stresses_stat = json.load(json_file)
+        with (dir.joinpath('stresses-stat.dawg2').open('rb') as dawg_file):
+            self._stresses_stat = dawg.IntDAWG().load(dawg_file)
 
     def apply_stresses(self, text: str) -> str:
         # Знаходзім усе беларускія словы ў тэксце
@@ -31,9 +29,9 @@ class StressStat:
             word_lower = word.lower()
 
             if word in self._stresses_stat:
-                result += self._stresses_stat[word]
+                result += set_stress_from_start(word, self._stresses_stat[word])
             elif word_lower in self._stresses_stat:
-                result += word_match_case(word, self._stresses_stat[word_lower])
+                result += set_stress_from_start(word, self._stresses_stat[word_lower])
             else:
                 result += word
 
@@ -42,5 +40,10 @@ class StressStat:
 
         return result
 
-    def process_word(self, word: str) -> str:
-        return self._stresses_stat.get(word, self._stresses_stat.get(word.lower(), None))
+    def process_word(self, word: str) -> str | None:
+        if word in self._stresses_stat:
+            return set_stress_from_start(word, self._stresses_stat[word])
+        word_lower = word.lower()
+        if word_lower in self._stresses_stat:
+            return set_stress_from_start(word, self._stresses_stat[word_lower])
+        return None
