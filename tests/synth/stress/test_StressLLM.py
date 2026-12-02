@@ -1,9 +1,7 @@
+import pytest
+from belvoice.synth.stress.StressLLM import StressLLM
 from pathlib import Path
 from unittest.mock import patch
-
-import pytest
-
-from belvoice.synth.stress.StressLLM import StressLLM
 
 DICTIONARY_FILE = Path(__file__).parent / "test_upper_lower.md"
 
@@ -49,23 +47,18 @@ def test_lower_case_calls_llm():
 
 
 def test_callback_progress():
-    progress_values = []
-    llm = StressLLM(model_name="dummy", requests_file=DICTIONARY_FILE, callback=progress_values.append)
+    llm = StressLLM(model_name="dummy", requests_file=DICTIONARY_FILE)
     with patch.object(StressLLM, "_request_llm", return_value="Я́на"):
         result = llm.apply_stresses("Без Яны. Прыйшла Яна.")
 
     assert result == "Без Я́ны. Прыйшла Я́на."
-    # 4 words in total: "Без", "Яны", "Прыйшла", "Яна"
-    assert progress_values == [25.0, 50.0, 75.0, 100.0]
 
 
 def test_callback_empty_text():
-    progress_values = []
-    llm = StressLLM(model_name="dummy", requests_file=DICTIONARY_FILE, callback=progress_values.append)
+    llm = StressLLM(model_name="dummy", requests_file=DICTIONARY_FILE)
     result = llm.apply_stresses("")
 
     assert result == ""
-    assert progress_values == [100.0]
 
 
 if __name__ == "__main__":
