@@ -6,8 +6,8 @@ from .common import WORD_PATTERN, set_stress_from_start
 class StressStat:
     def __init__(self):
         dir = importlib.resources.files('belvoice.synth.stress')
-        with (dir.joinpath('stresses-stat.dawg2').open('rb') as dawg_file):
-            self._stresses_stat = dawg.IntDAWG().load(dawg_file)
+        with importlib.resources.as_file(dir.joinpath('stresses-stat.dawg2')) as dawg_path:
+            self._stresses_stat = dawg.IntDAWG().load(str(dawg_path))
 
     def apply_stresses(self, text: str) -> str:
         # Знаходзім усе беларускія словы ў тэксце
