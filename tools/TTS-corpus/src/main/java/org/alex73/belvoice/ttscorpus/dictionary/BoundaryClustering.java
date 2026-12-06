@@ -1,6 +1,6 @@
 package org.alex73.belvoice.ttscorpus.dictionary;
 
-import org.alex73.fanetyka.impl.str.TokenStr;
+import org.alex73.belvoice.ttscorpus.tokens.TokenStr;
 
 /**
  * Кластэрызацыя па літарах і гуках (токенах) на сутыку двух слоў,

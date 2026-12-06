@@ -1,4 +1,6 @@
-package org.alex73.fanetyka.impl.str;
+package org.alex73.belvoice.ttscorpus.tokens;
+
+import org.alex73.fanetyka.impl.str.ToStringIPA;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -9,44 +11,57 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Клас для канвертацыі гукаў паміж тэкставым фарматам (які фармуецца ў {@link ToStringSimpleStressIPA})
- * і байтавымі токенамі (і наадварот).
+ * Клас для канвертацыі гукаў паміж тэкставым фарматам IPA (які фармуецца ў {@link ToStringIPA})
+ * і байтавымі токенамі, і наадварот - з байтавых токенаў у IPA (але тады націск ставіцца перад самай галоснай).
  * <p>
  * Спіс токенаў загружаецца з рэсурсу {@code token_str.txt}.
  */
 public class TokenStr {
-    /**
-     * Адлюстраванне байтавага токена ў радковы запіс.
-     */
-    static final String[] token2str;
+    static final char IPA_STRESS = 'ˈ';
+
     /**
      * Прыкмета таго, ці з'яўляецца токен галосным гукам.
      */
-    static final boolean[] isVowel;
+    private static final boolean[] isVowel;
+
+    /**
+     * Прыкмета таго, ці з'яўляецца токен пунктуацыяй.
+     */
+    private static final boolean[] isPunctuation;
+
+    /**
+     * Адлюстраванне байтавага токена ў радковы запіс.
+     */
+    static final List<String> token2str;
+
     /**
      * Адлюстраванне радка токена ў байтавы ідэнтыфікатар.
      */
-    static final Map<String, Byte> str2token;
+    private static final Map<String, Byte> str2token;
+
     /**
      * Максімальная даўжыня радка токена.
      */
-    static final int maxTokenStrLen;
+    private static final int maxTokenStrLen;
 
     static {
         List<String> t2s = new ArrayList<>();
         Map<String, Byte> s2t = new HashMap<>();
-        List<Boolean> vowels = new ArrayList<>();
         int maxLen = 0;
         Pattern unicodeEscape = Pattern.compile("\\\\u([0-9a-fA-F]{4})");
+        isVowel = new boolean[256];
+        isPunctuation = new boolean[256];
+        int tokenIndex = 0;
         try (BufferedReader rd = new BufferedReader(new InputStreamReader(TokenStr.class.getResourceAsStream("token_str.txt"), StandardCharsets.UTF_8))) {
             String s;
             while ((s = rd.readLine()) != null) {
-                boolean vowel = s.contains("[vowel]");
-                s = s.replace("[vowel]", "");
+                s = s.replaceAll("#.*", "").trim();
+                isVowel[tokenIndex] = s.contains("[vowel]");
+                isPunctuation[tokenIndex] = s.contains("[punctuation]");
+                s = s.replace("[vowel]", "").replace("[punctuation]", "");
                 s = s.trim();
                 if (s.isEmpty()) {
-                    // Пусты радок адпавядае прагалу
-                    s = " ";
+                    continue;
                 }
                 // Замяняем юнікодныя escape-паслядоўнасці на адпаведныя сімвалы
                 s = unicodeEscape.matcher(s).replaceAll(m -> Matcher.quoteReplacement(String.valueOf((char) Integer.parseInt(m.group(1), 16))));
@@ -54,21 +69,15 @@ public class TokenStr {
                 s = s.replaceAll("\u00B4", "\u0301");
                 s2t.put(s, (byte) t2s.size());
                 t2s.add(s);
-                vowels.add(vowel);
+                tokenIndex++;
                 maxLen = Math.max(maxLen, s.length());
             }
         } catch (Exception ex) {
             throw new ExceptionInInitializerError(ex);
         }
-        token2str = t2s.toArray(new String[0]);
+        token2str = Collections.unmodifiableList(t2s);
         str2token = Collections.unmodifiableMap(s2t);
         maxTokenStrLen = maxLen;
-
-        boolean[] v = new boolean[vowels.size()];
-        for (int i = 0; i < vowels.size(); i++) {
-            v[i] = vowels.get(i);
-        }
-        isVowel = v;
     }
 
     public static boolean isVowel(byte token) {
@@ -76,8 +85,14 @@ public class TokenStr {
         return idx < isVowel.length && isVowel[idx];
     }
 
+    public static boolean isPunctuation(byte token) {
+        int idx = token & 0xFF;
+        return idx < isPunctuation.length && isPunctuation[idx];
+    }
+
+
     public static String token2str(byte token) {
-        return token2str[token & 0xFF];
+        return token2str.get(token & 0xFF);
     }
 
     /**
@@ -91,13 +106,30 @@ public class TokenStr {
      */
     public static byte[] str2tokens(String s) {
         ByteArrayOutputStream tokens = new ByteArrayOutputStream();
-        int i = 0;
-        while (i < s.length()) {
+        boolean wasStress = false;
+        for (int i = 0; i < s.length(); ) {
+            if (s.charAt(i) == IPA_STRESS) {
+                // націск - проста захоўваем для галоснай
+                if (wasStress) {
+                    throw new IllegalArgumentException("Double IPA stress in string: '" + s + "'");
+                }
+                wasStress = true;
+                i++;
+                continue;
+            }
             boolean found = false;
             // Шукаем найдаўжэйшы вядомы токен, пачынаючы з maxTokenStrLen
             for (int len = Math.min(maxTokenStrLen, s.length() - i); len > 0; len--) {
                 String sub = s.substring(i, i + len);
                 Byte token = str2token.get(sub);
+                if (token != null && isVowel(token) && wasStress) {
+                    // stressed vowel
+                    token = str2token.get(IPA_STRESS + sub);
+                    if (token == null) {
+                        throw new IllegalArgumentException("Invalid vowel with stress in string: '" + s + "'");
+                    }
+                    wasStress = false;
+                }
                 if (token != null) {
                     tokens.write(token);
                     i += len;
@@ -106,8 +138,11 @@ public class TokenStr {
                 }
             }
             if (!found) {
-                throw new IllegalArgumentException("Unknown token in string: '" + s.substring(i)+"', full string: "+s);
+                throw new IllegalArgumentException("Unknown token in string: '" + s.substring(i) + "', full string: " + s);
             }
+        }
+        if (wasStress) {
+            throw new IllegalArgumentException("Stress without vowel in string: '" + s + "'");
         }
         return tokens.toByteArray();
     }
@@ -123,7 +158,7 @@ public class TokenStr {
     public static String tokens2str(byte[] tokens, int from, int to) {
         StringBuilder sb = new StringBuilder();
         for (int i = from; i < to; i++) {
-            sb.append(token2str[tokens[i]]);
+            sb.append(token2str.get(tokens[i] & 0xFF));
         }
         return sb.toString();
     }

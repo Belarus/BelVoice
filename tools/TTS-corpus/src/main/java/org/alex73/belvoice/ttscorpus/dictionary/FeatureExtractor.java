@@ -3,9 +3,7 @@ package org.alex73.belvoice.ttscorpus.dictionary;
 import org.alex73.belvoice.ttscorpus.model.Feature;
 import org.alex73.belvoice.ttscorpus.model.FeatureType;
 import org.alex73.belvoice.ttscorpus.model.WordData;
-import org.alex73.fanetyka.impl.Huk;
-import org.alex73.fanetyka.impl.str.TokenStr;
-import org.alex73.fanetyka.impl.str.VoiceToStringTTS;
+import org.alex73.belvoice.ttscorpus.tokens.TokenStr;
 
 import java.util.ArrayList;
 import java.util.Collections;

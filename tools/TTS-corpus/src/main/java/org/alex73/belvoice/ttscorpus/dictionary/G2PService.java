@@ -4,7 +4,7 @@ import org.alex73.fanetyka.impl.Fanetyka3;
 import org.alex73.fanetyka.impl.FanetykaConfig;
 import org.alex73.fanetyka.impl.Huk;
 import org.alex73.fanetyka.impl.Logger;
-import org.alex73.fanetyka.impl.str.VoiceToStringTTS;
+import org.alex73.fanetyka.impl.str.ToStringIPA;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,12 +13,12 @@ import java.util.List;
  * Thread-safe wrapper over BelG2P: new Fanetyka3 is created for each call.
  */
 public class G2PService {
-    private static final VoiceToStringTTS HUK2STR = new VoiceToStringTTS();
+    private static final ToStringIPA HUK2STR = new ToStringIPA();
 
     private final FanetykaConfig config;
 
-    public G2PService(FanetykaConfig config) {
-        this.config = config;
+    public G2PService() throws Exception {
+        this.config = new FanetykaConfig();
     }
 
     public PhoneticResult transcribe(List<String> words) {

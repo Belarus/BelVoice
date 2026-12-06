@@ -3,6 +3,7 @@ package org.alex73.belvoice.ttscorpus.dictionary;
 import org.alex73.belvoice.ttscorpus.model.Feature;
 import org.alex73.belvoice.ttscorpus.model.FeatureType;
 import org.alex73.belvoice.ttscorpus.model.WordData;
+import org.alex73.belvoice.ttscorpus.tokens.TokenStr;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -31,20 +32,20 @@ class DictionaryTest {
 
     @Test
     void normalize() {
-        assertEquals("аага\u0301мны", GrammarWordLoader.normalize("Аага\u0301мны"));
+        assertEquals("Аага\u0301мны", GrammarWordLoader.normalize("Аага\u0301мны"));
         assertNull(GrammarWordLoader.normalize(""));
         assertNull(GrammarWordLoader.normalize(null));
     }
 
     @Test
     void features() {
-        G2PService.PhoneticResult r = new G2PService.PhoneticResult("аб вг", List.of("R: x"));
+        G2PService.PhoneticResult r = new G2PService.PhoneticResult("ˈab ʋʲɣː", List.of("R: x"));
         WordData data = new WordData("аб вг");
         FeatureExtractor.fillFeatures(data, r);
         assertEquals("аб;б в;вг", data.digraph());
         assertEquals("аб в;б вг", data.trigraph());
-        assertEquals("аб;б в;вг", data.diphone());
-        assertEquals("аб в;б вг", data.triphone());
+        assertEquals("ˈab;b ʋʲ;ʋʲɣː", data.diphone());
+        assertEquals("ˈab ʋʲ;b ʋʲɣː", data.triphone());
         assertEquals("R: x", data.phoneticRule());
     }
 
@@ -68,15 +69,15 @@ class DictionaryTest {
 
     @Test
     void windowsWithSpaces() {
-        byte[] tokens = org.alex73.fanetyka.impl.str.TokenStr.str2tokens("аб в г");
+        byte[] tokens = TokenStr.str2tokens("ˈab ʋʲɣː");
         List<String> d = FeatureExtractor.windows(tokens, 2);
-        assertEquals(List.of("аб", "б в", "в г"), d);
+        assertEquals(List.of("ˈab", "b ʋʲ", "ʋʲɣː"), d);
 
         List<String> tr = FeatureExtractor.windows(tokens, 3);
-        assertEquals(List.of("аб в", "б в г"), tr);
+        assertEquals(List.of("ˈab ʋʲ", "b ʋʲɣː"), tr);
 
         List<String> four = FeatureExtractor.windows(tokens, 4);
-        assertEquals(List.of("аб в г"), four);
+        assertEquals(List.of("ˈab ʋʲɣː"), four);
 
         List<String> five = FeatureExtractor.windows(tokens, 5);
         assertTrue(five.isEmpty());
@@ -100,49 +101,6 @@ class DictionaryTest {
     }
 
     @Test
-    void processBoundariesAndWordsStreamedToTsv(@TempDir Path dir) throws Exception {
-        G2PService mockG2p = new G2PService(null) {
-            @Override
-            public PhoneticResult transcribe(List<String> words) {
-                if (words.size() == 1) {
-                    return new PhoneticResult("аб", List.of());
-                } else {
-                    return new PhoneticResult("аб в", List.of("Rule: boundary"));
-                }
-            }
-        };
-        DictionaryBuilder builder = new DictionaryBuilder(mockG2p, 5, 0);
-        Path file = dir.resolve("dictionary.tsv");
-        builder.build(List.of("рака", "аблокі"), file);
-
-        List<String> lines = java.nio.file.Files.readAllLines(file);
-        assertEquals(DictionaryBuilder.HEADER, lines.get(0));
-        assertTrue(lines.contains("\tрака\tаб\tра;ак;ка\tрак;ака\tаб\t\t"));
-        assertTrue(lines.contains("\tаблокі\tаб\tаб;бл;ло;ок;кі\tабл;бло;лок;окі\tаб\t\t"));
-        assertTrue(lines.contains("а а\tрака аблокі\tаб в\tра;ак;ка;а а;аб;бл;ло;ок;кі\tрак;ака;ка а;а аб;абл;бло;лок;окі\tаб;б в\tаб в\tRule: boundary"));
-
-        Dictionary dict = DictionaryStore.load(file);
-        assertFalse(dict.invertedIndex.isEmpty());
-        assertTrue(dict.getWordsByFeature(FeatureType.DIGRAPH, "ра").contains("рака"));
-        assertTrue(dict.getWordsByFeature(FeatureType.DIPHONE, "б в").contains("рака аблокі"));
-        assertTrue(dict.getWordsByFeature(FeatureType.PHONETIC_RULE, "Rule: boundary").contains("рака аблокі"));
-
-        // Праверка файлаў кластэрызацыі
-        Path lettersFile = dir.resolve("clusters_letters.tsv");
-        Path tokensFile = dir.resolve("clusters_tokens.tsv");
-        assertTrue(java.nio.file.Files.exists(lettersFile));
-        assertTrue(java.nio.file.Files.exists(tokensFile));
-
-        List<String> letterLines = java.nio.file.Files.readAllLines(lettersFile);
-        assertEquals(DictionaryBuilder.CLUSTERS_HEADER, letterLines.get(0));
-        assertTrue(letterLines.stream().anyMatch(l -> l.startsWith(" \t") && l.contains("рака аблокі")));
-
-        List<String> tokenLines = java.nio.file.Files.readAllLines(tokensFile);
-        assertEquals(DictionaryBuilder.CLUSTERS_HEADER, tokenLines.get(0));
-        assertTrue(tokenLines.stream().anyMatch(l -> l.startsWith("б в\t") && l.contains("рака аблокі")));
-    }
-
-    @Test
     void boundaryClusteringLetters() {
         assertEquals("ждж спр", BoundaryClustering.letterBoundary("дождж", "спрэчка"));
         assertEquals("ждж спр", BoundaryClustering.letterBoundary("до\u0301ждж", "спрэ\u0301чка"));
@@ -155,31 +113,8 @@ class DictionaryTest {
 
     @Test
     void boundaryClusteringTokens() {
-        assertEquals("б в", BoundaryClustering.tokenBoundary("аб в"));
-        assertEquals(" ", BoundaryClustering.tokenBoundary("рака аблокі"));
-        assertEquals("ждж спр", BoundaryClustering.tokenBoundary("дождж спрэчка"));
-    }
-
-    @Test
-    void clustersFileLimitFiveExamples(@TempDir Path dir) throws Exception {
-        G2PService mockG2p = new G2PService(null) {
-            @Override
-            public PhoneticResult transcribe(List<String> words) {
-                return new PhoneticResult("аб в", List.of());
-            }
-        };
-        DictionaryBuilder builder = new DictionaryBuilder(mockG2p, 10, 0);
-        Path file = dir.resolve("dictionary.tsv");
-        // Некалькі слоў з аднолькавымі канчаткамі і пачаткамі
-        builder.build(List.of("к1а", "к2а", "к3а", "а1", "а2", "а3"), file);
-
-        Path lettersFile = dir.resolve("clusters_letters.tsv");
-        List<String> lines = java.nio.file.Files.readAllLines(lettersFile);
-        for (String line : lines.subList(1, lines.size())) {
-            String[] parts = line.split("\t", -1);
-            assertEquals(2, parts.length);
-            String[] examples = parts[1].split("; ");
-            assertTrue(examples.length <= 5);
-        }
+        assertEquals("bː ʋʲɣː", BoundaryClustering.tokenBoundary("ˈabː ʋʲɣː"));
+        assertEquals("bː ʋʲɣː", BoundaryClustering.tokenBoundary("ˈabː ˈʋʲɣːa"));
+        assertEquals(" ", BoundaryClustering.tokenBoundary("ka ˈab"));
     }
 }

@@ -71,8 +71,13 @@ public class DictionaryBuilder {
     }
 
     /**
-     * Будуе слоўнік на аснове спіса ўнікальных слоў і паточна запісвае яго ў TSV файл,
-     * а таксама захоўвае файлы кластэрызацыі па літарах і токенах на сутыку.
+     * Будуе слоўнік на аснове спіса ўнікальных слоў і паточна запісвае яго ў TSV-файл ({@code outputFile}),
+     * а таксама стварае побач у тым жа каталогу:
+     * <ul>
+     *   <li>{@code grammardb.txt} — спіс слоў з GrammarDB для праверкі BelG2P;</li>
+     *   <li>{@code clusters_letters.tsv} — кластэрызацыя пар слоў па літарах на сутыку паміж галоснымі;</li>
+     *   <li>{@code clusters_tokens.tsv} — кластэрызацыя пар слоў па гуках (токенах) на сутыку паміж галоснымі.</li>
+     * </ul>
      */
     public void build(Collection<String> uniqueWords, Path outputFile) throws Exception {
         uniqueDigraphs.clear();

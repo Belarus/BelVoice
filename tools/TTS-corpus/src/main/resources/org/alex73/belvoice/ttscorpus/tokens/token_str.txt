@@ -1,8 +1,12 @@
-
+#
+# Унікальныя токены для TTS: асобна цвёрдыя і мяккія, націскныя і ненаціскныя, падвоеныя.
+# Важныя знакі пунктацыі таксама ствараюць асобныя токены.
+#
+\u0020
 a   [vowel]
-a´  [vowel]
+ˈa  [vowel]
 ɐ   [vowel]
-ɐ´  [vowel]
+ˈɐ  [vowel]
 b
 bʲ
 bː
@@ -26,7 +30,7 @@ d\u032Aʲ
 d\u032Aː
 d\u032Aʲː
 ɛ   [vowel]
-ɛ´  [vowel]
+ˈɛ  [vowel]
 d͡ʐ
 d͡ʐː
 d͡z\u032A
@@ -40,7 +44,7 @@ z\u0331ʲ
 z\u032Aː
 z\u0331ʲː
 i   [vowel]
-i´  [vowel]
+ˈi  [vowel]
 k
 kʲ
 kː
@@ -59,7 +63,7 @@ nʲ
 n\u032Aː
 nʲː
 ɔ   [vowel]
-ɔ´  [vowel]
+ˈɔ  [vowel]
 p
 pʲ
 pː
@@ -75,7 +79,7 @@ t\u032Aʲ
 t\u032Aː
 t\u032Aʲː
 u   [vowel]
-u´  [vowel]
+ˈu  [vowel]
 w
 f
 fʲ
@@ -94,15 +98,19 @@ t͡ʂː
 ʂ
 ʂː
 ɨ   [vowel]
-ɨ´  [vowel]
+ˈɨ  [vowel]
 ə   [vowel]
-ə´  [vowel]
+ˈə  [vowel]
 j
 jː
-,
-.
-?
-!
-;
-:
-—
+,  [punctuation]
+.  [punctuation]
+?  [punctuation]
+!  [punctuation]
+;  [punctuation]
+:  [punctuation]
+—  [punctuation]
+... [punctuation]
+"  [punctuation]
+(  [punctuation]
+)  [punctuation]

@@ -4,6 +4,7 @@ import org.alex73.belvoice.ttscorpus.dictionary.FeatureExtractor;
 import org.alex73.belvoice.ttscorpus.dictionary.G2PService;
 import org.alex73.belvoice.ttscorpus.model.Feature;
 import org.alex73.belvoice.ttscorpus.model.FeatureType;
+import org.alex73.fanetyka.impl.FanetykaConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,8 +20,8 @@ class CreateCorpusTest {
     static class MockG2PService extends G2PService {
         private final Map<String, String> transcriptions = new HashMap<>();
 
-        public MockG2PService() {
-            super(null);
+        public MockG2PService() throws Exception {
+            super();
         }
 
         public void mock(String words, String transcription) {
@@ -36,7 +37,7 @@ class CreateCorpusTest {
     }
 
     @Test
-    void extractWords() {
+    void extractWords() throws Exception {
         CreateCorpus corpus = new CreateCorpus(new MockG2PService());
         List<String> words = corpus.extractWords("  Прывітанне, свет! Як справы?  ");
         assertEquals(List.of("Прывітанне", "свет", "Як", "справы"), words);
@@ -50,20 +51,20 @@ class CreateCorpusTest {
 
     @Test
     void featureExtractorSet() {
-        G2PService.PhoneticResult r = new G2PService.PhoneticResult("аб вг", List.of("Rule1"));
-        Set<Feature> features = FeatureExtractor.extractFeatures("аб вг", r);
+        G2PService.PhoneticResult r = new G2PService.PhoneticResult("ab ʋɣ", List.of("Rule1"));
+        Set<Feature> features = FeatureExtractor.extractFeatures("ab ʋɣ", r);
 
-        assertTrue(features.contains(new Feature(FeatureType.DIPHONE, "аб")));
-        assertTrue(features.contains(new Feature(FeatureType.DIPHONE, "б в")));
-        assertTrue(features.contains(new Feature(FeatureType.DIPHONE, "вг")));
-        assertTrue(features.contains(new Feature(FeatureType.TRIPHONE, "аб в")));
-        assertTrue(features.contains(new Feature(FeatureType.TRIPHONE, "б вг")));
-        assertTrue(features.contains(new Feature(FeatureType.DIGRAPH, "аб")));
+        assertTrue(features.contains(new Feature(FeatureType.DIPHONE, "ab")));
+        assertTrue(features.contains(new Feature(FeatureType.DIPHONE, "b ʋ")));
+        assertTrue(features.contains(new Feature(FeatureType.DIPHONE, "ʋɣ")));
+        assertTrue(features.contains(new Feature(FeatureType.TRIPHONE, "ab ʋ")));
+        assertTrue(features.contains(new Feature(FeatureType.TRIPHONE, "b ʋɣ")));
+        assertTrue(features.contains(new Feature(FeatureType.DIGRAPH, "ab")));
         assertTrue(features.contains(new Feature(FeatureType.PHONETIC_RULE, "Rule1")));
     }
 
     @Test
-    void quadraticWeightDecay() {
+    void quadraticWeightDecay() throws Exception {
         MockG2PService g2p = new MockG2PService();
         CreateCorpus corpus = new CreateCorpus(g2p);
 
@@ -91,7 +92,7 @@ class CreateCorpusTest {
     }
 
     @Test
-    void lengthNormalization() {
+    void lengthNormalization() throws Exception {
         MockG2PService g2p = new MockG2PService();
         CreateCorpus corpus = new CreateCorpus(g2p);
 
@@ -112,13 +113,7 @@ class CreateCorpusTest {
 
     @Test
     void lineDeduplicationAndResumingExistingFile(@TempDir Path tempDir) throws Exception {
-        MockG2PService g2p = new MockG2PService();
-        // Setup mock transcriptions to produce diphones
-        g2p.mock("адзін", "ад зін");
-        g2p.mock("два", "два");
-        g2p.mock("тры", "тры");
-
-        CreateCorpus corpus = new CreateCorpus(g2p);
+        CreateCorpus corpus = new CreateCorpus(new G2PService());
 
         Path inputDir = tempDir.resolve("input");
         Files.createDirectories(inputDir);
@@ -148,7 +143,7 @@ class CreateCorpusTest {
     }
 
     @Test
-    void greedySelectionPrioritizesNewFeatures() {
+    void greedySelectionPrioritizesNewFeatures() throws Exception {
         MockG2PService g2p = new MockG2PService();
         CreateCorpus corpus = new CreateCorpus(g2p);
 
