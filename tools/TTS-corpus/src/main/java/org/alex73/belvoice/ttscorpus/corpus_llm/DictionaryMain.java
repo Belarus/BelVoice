@@ -1,22 +1,22 @@
-package org.alex73.belvoice.ttscorpus.dictionary;
+package org.alex73.belvoice.ttscorpus.corpus_llm;
 
-import org.alex73.fanetyka.impl.FanetykaConfig;
-import org.alex73.fanetyka.impl.str.ToStringIPA;
+import org.alex73.belvoice.ttscorpus.corpus_llm.DictionaryBuilder;
+import org.alex73.belvoice.ttscorpus.corpus_llm.GrammarWordLoader;
+import org.alex73.belvoice.ttscorpus.g2p.G2PDirect;
 import org.alex73.grammardb.GrammarDB2;
-import org.alex73.grammardb.GrammarFinder;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Set;
 
 /**
- * Модуль 1: кропка ўваходу для пабудовы слоўніка фанетычных і графемных метрык з GrammarDB.
+ * Падрыхтоўчы этап модуля 2: кропка ўваходу для пабудовы слоўніка фанетычных і графемных метрык з GrammarDB.
  * <p>
  * Як працуе праграма:
  * 1. Чытае ўнікальныя словаформы з базы GrammarDB2 (каталог {@code <grammardb-dir>}).
  * 2. Пры неабходнасці абмяжоўвае колькасць слоў параметрам {@code <limitWords>}.
  * 3. Перадае словы ў {@link DictionaryBuilder}, які:
- *    - транскрыбуе асобныя словы і пары слоў на стыках праз BelG2P ({@link G2PService});
+ *    - транскрыбуе асобныя словы і пары слоў на стыках праз BelG2P ({@link G2PDirect});
  *    - захоўвае асноўны слоўнік у {@code <dictionary.tsv>};
  *    - побач стварае {@code grammardb.txt} (усе словы для праверкі BelG2P),
  *      {@code clusters_letters.tsv} і {@code clusters_tokens.tsv} (кластэры стыкаў для аналізу BelG2P).
@@ -60,7 +60,7 @@ public class DictionaryMain {
             list = new ArrayList<>(list.subList(0, limitWords));
         }
 
-        new DictionaryBuilder(new G2PService(), pairsPerCombination, maxPairs).build(list, file);
+        new DictionaryBuilder(new G2PDirect(), pairsPerCombination, maxPairs).build(list, file);
 
         System.err.println("Dictionary built successfully.");
     }

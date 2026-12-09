@@ -1,14 +1,17 @@
-package org.alex73.belvoice.ttscorpus.dictionary;
+package org.alex73.belvoice.ttscorpus.g2p;
 
 import org.alex73.belvoice.ttscorpus.model.Feature;
 import org.alex73.belvoice.ttscorpus.model.FeatureType;
-import org.alex73.belvoice.ttscorpus.model.WordData;
+import org.alex73.belvoice.ttscorpus.model.G2PResult;
+import org.alex73.belvoice.ttscorpus.model.SentenceData;
 import org.alex73.belvoice.ttscorpus.tokens.TokenStr;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -24,63 +27,63 @@ public final class FeatureExtractor {
     /**
      * Extracts all features (digraphs, trigraphs, diphones, triphones, phonetic rules) into WordData.
      */
-    public static void fillFeatures(WordData data, G2PService.PhoneticResult r) {
-        if (data.words() != null) {
-            List<String> digraphs = textWindows(data.words(), 2);
+    public static void fillFeatures(SentenceData data, G2PResult r) {
+        if (data.text() != null) {
+            List<String> digraphs = textWindows(data.text(), 2);
             if (!digraphs.isEmpty()) {
-                data.setDigraph(String.join(";", digraphs));
+                data.setDigraphs(String.join(";", digraphs));
             }
-            List<String> trigraphs = textWindows(data.words(), 3);
+            List<String> trigraphs = textWindows(data.text(), 3);
             if (!trigraphs.isEmpty()) {
-                data.setTrigraph(String.join(";", trigraphs));
+                data.setTrigraphs(String.join(";", trigraphs));
             }
         }
         byte[] tokens = TokenStr.str2tokens(r.transcription());
-        data.setPhoneticTranscription(r.transcription());
+        data.setTranscription(r.transcription());
         List<String> diphones = windows(tokens, 2);
         if (!diphones.isEmpty()) {
-            data.setDiphone(String.join(";", diphones));
+            data.setDiphones(String.join(";", diphones));
         }
         List<String> triphones = windows(tokens, 3);
         if (!triphones.isEmpty()) {
-            data.setTriphone(String.join(";", triphones));
+            data.setTriphones(String.join(";", triphones));
         }
         if (!r.rules().isEmpty()) {
             Set<String> rules = new LinkedHashSet<>(r.rules());
-            data.setPhoneticRule(String.join(";", rules));
+            data.setPhoneticRules(String.join(";", rules));
         }
     }
 
     /**
-     * Extracts all features as a set of {@link Feature} objects.
+     * Extracts all features with their occurrence counts from precomputed {@link SentenceData} fields.
      */
-    public static Set<Feature> extractFeatures(String text, G2PService.PhoneticResult r) {
-        Set<Feature> features = new LinkedHashSet<>();
-        if (text != null) {
-            for (String d : textWindows(text, 2)) {
-                features.add(new Feature(FeatureType.DIGRAPH, d));
-            }
-            for (String t : textWindows(text, 3)) {
-                features.add(new Feature(FeatureType.TRIGRAPH, t));
+    public static Map<Feature, Integer> extractFeatureCounts(SentenceData data) {
+        Map<Feature, Integer> counts = new LinkedHashMap<>();
+        if (data == null) {
+            return counts;
+        }
+        addSemicolonFeatureCounts(counts, FeatureType.DIGRAPH, data.digraph());
+        addSemicolonFeatureCounts(counts, FeatureType.TRIGRAPH, data.trigraph());
+        addSemicolonFeatureCounts(counts, FeatureType.DIPHONE, data.diphone());
+        addSemicolonFeatureCounts(counts, FeatureType.TRIPHONE, data.triphone());
+        addSemicolonFeatureCounts(counts, FeatureType.PHONETIC_RULE, data.phoneticRule());
+        return counts;
+    }
+
+    private static void addSemicolonFeatureCounts(Map<Feature, Integer> counts, FeatureType type, String semicolonValues) {
+        if (semicolonValues == null || semicolonValues.isEmpty()) {
+            return;
+        }
+        int len = semicolonValues.length();
+        int start = 0;
+        for (int i = 0; i <= len; i++) {
+            if (i == len || semicolonValues.charAt(i) == ';') {
+                if (i > start) {
+                    counts.merge(new Feature(type, semicolonValues.substring(start, i)), 1, Integer::sum);
+                }
+                start = i + 1;
             }
         }
-        if (r != null) {
-            if (r.transcription() != null) {
-                byte[] tokens = TokenStr.str2tokens(r.transcription());
-                for (String dp : windows(tokens, 2)) {
-                    features.add(new Feature(FeatureType.DIPHONE, dp));
-                }
-                for (String tp : windows(tokens, 3)) {
-                    features.add(new Feature(FeatureType.TRIPHONE, tp));
-                }
-            }
-            if (r.rules() != null) {
-                for (String rule : r.rules()) {
-                    features.add(new Feature(FeatureType.PHONETIC_RULE, rule));
-                }
-            }
-        }
-        return features;
     }
 
     /**

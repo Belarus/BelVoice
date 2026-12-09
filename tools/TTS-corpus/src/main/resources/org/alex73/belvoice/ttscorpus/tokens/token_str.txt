@@ -81,6 +81,7 @@ t\u032Aʲː
 u   [vowel]
 ˈu  [vowel]
 w
+wː
 f
 fʲ
 fː
@@ -112,5 +113,7 @@ jː
 —  [punctuation]
 ... [punctuation]
 "  [punctuation]
+«  [punctuation]
+»  [punctuation]
 (  [punctuation]
 )  [punctuation]

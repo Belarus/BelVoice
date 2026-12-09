@@ -1,6 +1,9 @@
-package org.alex73.belvoice.ttscorpus.dictionary;
+package org.alex73.belvoice.ttscorpus.corpus_llm;
 
-import org.alex73.belvoice.ttscorpus.model.WordData;
+import org.alex73.belvoice.ttscorpus.g2p.FeatureExtractor;
+import org.alex73.belvoice.ttscorpus.g2p.G2PDirect;
+import org.alex73.belvoice.ttscorpus.model.G2PResult;
+import org.alex73.belvoice.ttscorpus.model.SentenceData;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -12,15 +15,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Модуль 1: будуе слоўнік з прыкметамі асобных слоў і стыкаў слоў і паточна запісвае ў TSV.
+ * Падрыхтоўчы этап модуля 2: будуе слоўнік з прыкметамі асобных слоў і стыкаў слоў і паточна запісвае ў TSV.
  * <p>
  * TODO: выкарыстоўваць частотны слоўнік для выбару найбольш частых слоў для стыкаў, каб не перагружаць слоўнік рэдкімі словамі.
  */
 public class DictionaryBuilder {
-    public static final String HEADER = "GROUP\tWORDS\tTRANSCRIPTION\tDIGRAPH\tTRIGRAPH\tDIPHONE\tTRIPHONE\tPHONETIC_RULE";
+    public static final String HEADER = SentenceData.TSV_HEADER;
     public static final String CLUSTERS_HEADER = "GROUP\tEXAMPLES";
 
-    private final G2PService g2p;
+    private final G2PDirect g2p;
     /**
      * Колькасць пар слоў для адной камбінацыі мяжы стыку.
      */
@@ -59,14 +62,10 @@ public class DictionaryBuilder {
     private final Map<String, Set<String>> tokenClusters = new ConcurrentHashMap<>();
 
     private BufferedWriter writer;
-    /**
-     * Захоўвае словы для праверкі BelG2P.
-     */
-    private BufferedWriter wordsWriter;
 
-    public DictionaryBuilder(G2PService g2p, int pairsPerCombination, long maxPairs) {
+    public DictionaryBuilder(G2PDirect g2p, int pairsPerCombination, long maxPairs) {
         this.g2p = g2p;
-        this.pairsPerCombination = pairsPerCombination > 0 ? pairsPerCombination : 50;
+        this.pairsPerCombination = pairsPerCombination > 0 ? pairsPerCombination : 40;
         this.maxPairs = maxPairs;
     }
 
@@ -87,14 +86,12 @@ public class DictionaryBuilder {
         letterClusters.clear();
         tokenClusters.clear();
         this.writer = Files.newBufferedWriter(outputFile, StandardCharsets.UTF_8);
-        this.wordsWriter = Files.newBufferedWriter(resolveSibling(outputFile, "grammardb.txt"), StandardCharsets.UTF_8);
         writer.write(HEADER);
         writer.newLine();
 
         processWords(uniqueWords);
         processBoundaries(uniqueWords);
         writer.close();
-        wordsWriter.close();
 
         writeClustersFile(letterClusters, resolveSibling(outputFile, "clusters_letters.tsv"));
         writeClustersFile(tokenClusters, resolveSibling(outputFile, "clusters_tokens.tsv"));
@@ -135,39 +132,7 @@ public class DictionaryBuilder {
         });
     }
 
-    private void writeRow(WordData data) {
-        collectStat(data);
-        String line = String.format("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s",
-                data.group() != null ? data.group() : "",
-                data.words() != null ? data.words() : "",
-                data.phoneticTranscription() != null ? data.phoneticTranscription() : "",
-                data.digraph() != null ? data.digraph() : "",
-                data.trigraph() != null ? data.trigraph() : "",
-                data.diphone() != null ? data.diphone() : "",
-                data.triphone() != null ? data.triphone() : "",
-                data.phoneticRule() != null ? data.phoneticRule() : "");
-        synchronized (writer) {
-            try {
-                writer.write(line);
-                writer.newLine();
-            } catch (IOException e) {
-                throw new RuntimeException("Error writing to TSV: " + e.getMessage(), e);
-            }
-        }
-    }
-
-    private void writeWords(String words) {
-        synchronized (wordsWriter) {
-            try {
-                wordsWriter.write(words);
-                wordsWriter.newLine();
-            } catch (IOException e) {
-                throw new RuntimeException("Error writing to words file: " + e.getMessage(), e);
-            }
-        }
-    }
-
-    private void collectStat(WordData data) {
+    private void collectStat(SentenceData data) {
         if (data.digraph() != null && !data.digraph().isEmpty()) {
             for (String d : data.digraph().split(";")) {
                 if (!d.isEmpty()) {
@@ -196,23 +161,6 @@ public class DictionaryBuilder {
                 }
             }
         }
-    }
-
-    /**
-     * Апрацоўка асобных слоў: фанетычная транскрыпцыя і выманне features праз G2P.
-     */
-    void processWords(Collection<String> words) {
-        words.parallelStream().forEach(word -> {
-            try {
-                writeWords(word);
-                G2PService.PhoneticResult r = g2p.transcribe(List.of(word));
-                WordData data = new WordData(word);
-                FeatureExtractor.fillFeatures(data, r);
-                writeRow(data);
-            } catch (Exception ex) {
-                throw new RuntimeException("G2P error for word '" + word + "': " + ex.getMessage(), ex);
-            }
-        });
     }
 
     /**
@@ -286,12 +234,12 @@ public class DictionaryBuilder {
                 return;
             }
             try {
-                writeWords(pair[0] + " " + pair[1]);
-                G2PService.PhoneticResult r = g2p.transcribe(List.of(pair[0], pair[1]));
-                WordData data = new WordData(pair[0] + " " + pair[1]);
+                G2PResult r = g2p.transcribe(pair[0] + " " + pair[1]);
+                SentenceData data = new SentenceData(pair[0] + " " + pair[1]);
                 data.setGroup(group);
                 FeatureExtractor.fillFeatures(data, r);
-                writeRow(data);
+                collectStat(data);
+                SentenceData.writeRow(writer, data);
                 totalPairsWritten.incrementAndGet();
 
                 String pairWords = pair[0] + " " + pair[1];
@@ -299,7 +247,24 @@ public class DictionaryBuilder {
                 recordClusterExample(tokenClusters, BoundaryClustering.tokenBoundary(r.transcription()), pairWords);
             } catch (Exception ex) {
                 // TODO выправіць за́гс з-за́
-                System.out.println("G2P error for pair '" + pair[0] + " " + pair[1] + "': " + ex.getMessage());
+                throw new RuntimeException("G2P error for pair '" + pair[0] + " " + pair[1] + "': " + ex.getMessage());
+            }
+        });
+    }
+
+    /**
+     * Апрацоўка асобных слоў: фанетычная транскрыпцыя і выманне features праз G2P.
+     */
+    void processWords(Collection<String> words) {
+        words.parallelStream().forEach(word -> {
+            try {
+                G2PResult r = g2p.transcribe(word);
+                SentenceData data = new SentenceData(word);
+                FeatureExtractor.fillFeatures(data, r);
+                collectStat(data);
+                SentenceData.writeRow(writer, data);
+            } catch (Exception ex) {
+                throw new RuntimeException("G2P error for word '" + word + "': " + ex.getMessage(), ex);
             }
         });
     }

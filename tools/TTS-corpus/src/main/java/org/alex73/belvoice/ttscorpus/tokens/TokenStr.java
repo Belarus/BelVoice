@@ -1,7 +1,5 @@
 package org.alex73.belvoice.ttscorpus.tokens;
 
-import org.alex73.fanetyka.impl.str.ToStringIPA;
-
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStreamReader;
@@ -11,7 +9,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Клас для канвертацыі гукаў паміж тэкставым фарматам IPA (які фармуецца ў {@link ToStringIPA})
+ * Клас для канвертацыі гукаў паміж тэкставым фарматам IPA (які фармуецца ў {@link org.alex73.fanetyka.impl.str.ToStringIPA})
  * і байтавымі токенамі, і наадварот - з байтавых токенаў у IPA (але тады націск ставіцца перад самай галоснай).
  * <p>
  * Спіс токенаў загружаецца з рэсурсу {@code token_str.txt}.
@@ -138,7 +136,13 @@ public class TokenStr {
                 }
             }
             if (!found) {
-                throw new IllegalArgumentException("Unknown token in string: '" + s.substring(i) + "', full string: " + s);
+                String tokenBefore = s.substring(Math.max(0, i - 6), i);
+                String tokenPart = s.substring(i, Math.min(i + 6, s.length()));
+                String o = tokenBefore + "|" + tokenPart + ": ";
+                for (char c : tokenPart.toCharArray()) {
+                    o += String.format("%c (\\u%04x) ",c, (int)c);
+                }
+                throw new IllegalArgumentException("Unknown token in string: " + o);
             }
         }
         if (wasStress) {

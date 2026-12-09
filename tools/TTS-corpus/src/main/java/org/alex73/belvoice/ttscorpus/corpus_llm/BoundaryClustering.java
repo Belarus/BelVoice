@@ -1,4 +1,4 @@
-package org.alex73.belvoice.ttscorpus.dictionary;
+package org.alex73.belvoice.ttscorpus.corpus_llm;
 
 import org.alex73.belvoice.ttscorpus.tokens.TokenStr;
 
@@ -9,9 +9,6 @@ import org.alex73.belvoice.ttscorpus.tokens.TokenStr;
 public final class BoundaryClustering {
     private static final String VOWELS = "аоуэіыеёюя";
     private static final char STRESS = '\u0301';
-
-    private BoundaryClustering() {
-    }
 
     /**
      * Вяртае пачатак слова (head). Калі consonantsOnly == false, то ад пачатку да першай галоснай

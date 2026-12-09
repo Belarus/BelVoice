@@ -1,4 +1,4 @@
-package org.alex73.belvoice.ttscorpus.dictionary;
+package org.alex73.belvoice.ttscorpus.corpus_llm;
 
 import org.alex73.grammardb.FormsReadyFilter;
 import org.alex73.grammardb.GrammarDB2;

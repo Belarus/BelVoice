@@ -1,5 +1,7 @@
-package org.alex73.belvoice.ttscorpus.dictionary;
+package org.alex73.belvoice.ttscorpus.corpus_llm;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -9,14 +11,27 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.alex73.belvoice.ttscorpus.model.Feature;
 import org.alex73.belvoice.ttscorpus.model.FeatureType;
+import org.alex73.belvoice.ttscorpus.model.SentenceData;
 
 /** Inverted index feature -> words / "word1 word2" keys. */
 public class Dictionary {
     public final Map<FeatureType, Map<String, List<String>>> invertedIndex = new EnumMap<>(FeatureType.class);
 
-    public Dictionary() {
+    private Dictionary() {
         for (FeatureType type : FeatureType.values()) {
             invertedIndex.put(type, new ConcurrentHashMap<>());
+        }
+    }
+
+    public Dictionary(Path file) throws IOException {
+        this();
+        for (SentenceData data : SentenceData.readTsv(file)) {
+            String word = data.text();
+            addFeatures(word, FeatureType.DIGRAPH, data.digraph());
+            addFeatures(word, FeatureType.TRIGRAPH, data.trigraph());
+            addFeatures(word, FeatureType.DIPHONE, data.diphone());
+            addFeatures(word, FeatureType.TRIPHONE, data.triphone());
+            addFeatures(word, FeatureType.PHONETIC_RULE, data.phoneticRule());
         }
     }
 

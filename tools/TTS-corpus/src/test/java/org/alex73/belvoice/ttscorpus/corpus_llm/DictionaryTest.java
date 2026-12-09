@@ -1,9 +1,11 @@
-package org.alex73.belvoice.ttscorpus.dictionary;
+package org.alex73.belvoice.ttscorpus.corpus_llm;
 
+import org.alex73.belvoice.ttscorpus.g2p.FeatureExtractor;
+import org.alex73.belvoice.ttscorpus.g2p.G2PDirect;
 import org.alex73.belvoice.ttscorpus.model.Feature;
 import org.alex73.belvoice.ttscorpus.model.FeatureType;
-import org.alex73.belvoice.ttscorpus.model.WordData;
-import org.alex73.belvoice.ttscorpus.tokens.TokenStr;
+import org.alex73.belvoice.ttscorpus.model.G2PResult;
+import org.alex73.belvoice.ttscorpus.model.SentenceData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -39,48 +41,14 @@ class DictionaryTest {
 
     @Test
     void features() {
-        G2PService.PhoneticResult r = new G2PService.PhoneticResult("ˈab ʋʲɣː", List.of("R: x"));
-        WordData data = new WordData("аб вг");
+        G2PResult r = new G2PResult("", "ˈab ʋʲɣː", List.of("R: x"));
+        SentenceData data = new SentenceData("аб вг");
         FeatureExtractor.fillFeatures(data, r);
         assertEquals("аб;б в;вг", data.digraph());
         assertEquals("аб в;б вг", data.trigraph());
         assertEquals("ˈab;b ʋʲ;ʋʲɣː", data.diphone());
         assertEquals("ˈab ʋʲ;b ʋʲɣː", data.triphone());
         assertEquals("R: x", data.phoneticRule());
-    }
-
-    @Test
-    void textWindows() {
-        List<String> d = FeatureExtractor.textWindows("рака аблокі", 2);
-        assertEquals(List.of("ра", "ак", "ка", "а а", "аб", "бл", "ло", "ок", "кі"), d);
-
-        List<String> tr = FeatureExtractor.textWindows("рака аблокі", 3);
-        assertEquals(List.of("рак", "ака", "ка а", "а аб", "абл", "бло", "лок", "окі"), tr);
-    }
-
-    @Test
-    void textWindowsWithStressMark() {
-        List<String> d = FeatureExtractor.textWindows("до\u0301ждж спрэ\u0301чка", 2);
-        assertEquals(List.of("до\u0301", "о\u0301ж", "жд", "дж", "ж с", "сп", "пр", "рэ\u0301", "э\u0301ч", "чк", "ка"), d);
-
-        List<String> tr = FeatureExtractor.textWindows("до\u0301ждж спрэ\u0301чка", 3);
-        assertEquals(List.of("до\u0301ж", "о\u0301жд", "ждж", "дж с", "ж сп", "спр", "прэ\u0301", "рэ\u0301ч", "э\u0301чк", "чка"), tr);
-    }
-
-    @Test
-    void windowsWithSpaces() {
-        byte[] tokens = TokenStr.str2tokens("ˈab ʋʲɣː");
-        List<String> d = FeatureExtractor.windows(tokens, 2);
-        assertEquals(List.of("ˈab", "b ʋʲ", "ʋʲɣː"), d);
-
-        List<String> tr = FeatureExtractor.windows(tokens, 3);
-        assertEquals(List.of("ˈab ʋʲ", "b ʋʲɣː"), tr);
-
-        List<String> four = FeatureExtractor.windows(tokens, 4);
-        assertEquals(List.of("ˈab ʋʲɣː"), four);
-
-        List<String> five = FeatureExtractor.windows(tokens, 5);
-        assertTrue(five.isEmpty());
     }
 
     @Test
@@ -91,7 +59,7 @@ class DictionaryTest {
                 + "g1\tаб ба\t\t\tабв\tb|b\t\t\n";
         java.nio.file.Files.writeString(file, content);
 
-        Dictionary l = DictionaryStore.load(file);
+        Dictionary l = new Dictionary(file);
         assertEquals(List.of("аб"), l.getWordsByFeature(FeatureType.DIPHONE, "a-b"));
         assertEquals(List.of("аб"), l.getWordsByFeature(FeatureType.DIPHONE, "b-c"));
         assertEquals(List.of("аб ба"), l.getWordsByFeature(FeatureType.DIPHONE, "b|b"));
@@ -116,5 +84,23 @@ class DictionaryTest {
         assertEquals("bː ʋʲɣː", BoundaryClustering.tokenBoundary("ˈabː ʋʲɣː"));
         assertEquals("bː ʋʲɣː", BoundaryClustering.tokenBoundary("ˈabː ˈʋʲɣːa"));
         assertEquals(" ", BoundaryClustering.tokenBoundary("ka ˈab"));
+    }
+
+    @Test
+    void buildDictionaryWithG2PDirect(@TempDir Path dir) throws Exception {
+        Path outputFile = dir.resolve("dictionary.tsv");
+        DictionaryBuilder builder = new DictionaryBuilder(new G2PDirect(), 40, 0);
+        builder.build(List.of("рака\u0301", "до\u0301ждж"), outputFile);
+
+        assertTrue(java.nio.file.Files.exists(outputFile));
+        assertTrue(java.nio.file.Files.exists(dir.resolve("clusters_letters.tsv")));
+        assertTrue(java.nio.file.Files.exists(dir.resolve("clusters_tokens.tsv")));
+
+        Dictionary dict = new Dictionary(outputFile);
+        assertFalse(dict.invertedIndex.get(FeatureType.DIPHONE).isEmpty());
+        assertFalse(dict.invertedIndex.get(FeatureType.TRIPHONE).isEmpty());
+        List<String> lines = java.nio.file.Files.readAllLines(outputFile);
+        // Header + 2 single words + 4 pairs (2x2)
+        assertEquals(7, lines.size());
     }
 }

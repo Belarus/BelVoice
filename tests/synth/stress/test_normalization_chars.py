@@ -1,4 +1,6 @@
-# --- Прыклад тэставання ---
+from belvoice.synth.normalization.NormalizationLLM import NormalizationLLM
+
+
 if __name__ == "__main__":
     test_sentences = [
         # Чыстыя сказы (павінны вяртаць False)
@@ -7,7 +9,7 @@ if __name__ == "__main__":
         ("Ён сказа́ў: «Прывіта́нне, до́м мо́й!» — і за́раз жа сышо́ў.", False),
         ("Адзі́н, два́, тры́ — [па́ўза] — пачалі́!", False),
         # Патрабуюць нармалізацыі (павінны вяртаць True)
-        ("У 2025 го́дзе ўсё́ будзе іна́кш.", True),        # лічбы
+        ("У 2027 го́дзе ўсё́ будзе іна́кш.", True),        # лічбы
         ("Зні́жка 50% на ўсе тава́ры!", True),            # лічбы і %
         ("Ко́шт / су́ма: № пяць.", True),                 # спецсімвалы / і №
         ("Мы наве́далі БДУ́ і АА́Н.", True),               # абрэвіятура нават з націскам
@@ -15,7 +17,8 @@ if __name__ == "__main__":
         ("Гэ́та аб’я́ва БелТА́.", True),                   # CamelCase з апострафам і націскам
     ]
 
+    norm = NormalizationLLM("test")
     for sentence, expected in test_sentences:
-        result = needs_normalization(sentence)
+        result = norm.needs_text_normalization(sentence)
         status = "OK" if result == expected else "ПАМЫЛКА"
         print(f"[{status}] ({result}) -> {sentence}")

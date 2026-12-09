@@ -26,10 +26,10 @@ def start_jvm():
 class PhonemizationBelG2P:
     def __init__(self):
         start_jvm()
-        from org.alex73.fanetyka.impl import FanetykaText
+        # from org.alex73.fanetyka.impl import FanetykaText
+        self._FanetykaText = jpype.JClass("org.alex73.fanetyka.impl.FanetykaText")
 
     def convert(self, text: str):
-        from org.alex73.fanetyka.impl import FanetykaText
-
-        ft = FanetykaText(text)
-        return ft.ipa
+        # from org.alex73.fanetyka.impl import FanetykaText
+        ft = self._FanetykaText(text)
+        return ft.ipa, [str(rule) for rule in ft.processedRules]

@@ -2,6 +2,7 @@
 Вельмі просты вербалізатар - ён проста пераўтварае лічбы і лацінскія сімвалы ў словы.
 Таксама пераўтвараюцца рускія 'и' і 'щ'.
 """
+from .chars_normalization import normalize_chars
 
 
 class NormalizationSimple:
@@ -32,4 +33,4 @@ class NormalizationSimple:
         # Аб'ядноўваем сімвалы ў адзін радок
         result = "".join(processed_chars)
 
-        return result
+        return normalize_chars(result)
