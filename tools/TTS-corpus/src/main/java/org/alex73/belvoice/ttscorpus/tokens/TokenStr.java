@@ -30,7 +30,7 @@ public class TokenStr {
     /**
      * Адлюстраванне байтавага токена ў радковы запіс.
      */
-    static final List<String> token2str;
+    public static final List<String> token2str;
 
     /**
      * Адлюстраванне радка токена ў байтавы ідэнтыфікатар.

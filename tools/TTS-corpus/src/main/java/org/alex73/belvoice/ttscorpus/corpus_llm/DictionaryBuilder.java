@@ -4,7 +4,6 @@ import org.alex73.belvoice.ttscorpus.g2p.FeatureExtractor;
 import org.alex73.belvoice.ttscorpus.g2p.G2PDirect;
 import org.alex73.belvoice.ttscorpus.model.G2PResult;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
-
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -60,6 +59,7 @@ public class DictionaryBuilder {
      * Кластэрызацыя па гуках (токенах) на сутыку: камбінацыя токенаў -> прыклады пар слоў (да 5).
      */
     private final Map<String, Set<String>> tokenClusters = new ConcurrentHashMap<>();
+    private final DiphonesMatrix diphonesMatrix = new DiphonesMatrix();
 
     private BufferedWriter writer;
 
@@ -76,6 +76,8 @@ public class DictionaryBuilder {
      *   <li>{@code grammardb.txt} — спіс слоў з GrammarDB для праверкі BelG2P;</li>
      *   <li>{@code clusters_letters.tsv} — кластэрызацыя пар слоў па літарах на сутыку паміж галоснымі;</li>
      *   <li>{@code clusters_tokens.tsv} — кластэрызацыя пар слоў па гуках (токенах) на сутыку паміж галоснымі.</li>
+     *   <li>{@code diphone_combinations.tsv} — матрыца спалучэнняў суседніх дыфонаў без прагалаў;</li>
+     *   <li>{@code diphone_boundary_combinations.tsv} — матрыца спалучэнняў суседніх дыфонаў праз мяжу слова.</li>
      * </ul>
      */
     public void build(Collection<String> uniqueWords, Path outputFile) throws Exception {
@@ -85,6 +87,7 @@ public class DictionaryBuilder {
         uniqueTriphones.clear();
         letterClusters.clear();
         tokenClusters.clear();
+        diphonesMatrix.clear();
         this.writer = Files.newBufferedWriter(outputFile, StandardCharsets.UTF_8);
         writer.write(HEADER);
         writer.newLine();
@@ -95,6 +98,7 @@ public class DictionaryBuilder {
 
         writeClustersFile(letterClusters, resolveSibling(outputFile, "clusters_letters.tsv"));
         writeClustersFile(tokenClusters, resolveSibling(outputFile, "clusters_tokens.tsv"));
+        diphonesMatrix.write(outputFile);
 
         System.out.println("Унікальных дыграфаў: " + uniqueDigraphs.size() + ", унікальных трыграфаў: " + uniqueTrigraphs.size() + ", унікальных дыфонаў: " + uniqueDiphones.size() + ", унікальных трыфонаў: " + uniqueTriphones.size());
     }
@@ -148,7 +152,9 @@ public class DictionaryBuilder {
             }
         }
         if (data.diphone() != null && !data.diphone().isEmpty()) {
-            for (String d : data.diphone().split(";")) {
+            String[] diphones = data.diphone().split(";");
+            diphonesMatrix.collect(data);
+            for (String d : diphones) {
                 if (!d.isEmpty()) {
                     uniqueDiphones.add(d);
                 }

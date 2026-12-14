@@ -39,9 +39,14 @@ public class CreateCorpus {
     private final Map<Feature, Integer> corpusFeatureCounts = new HashMap<>();
 
     public record Candidate(SentenceData data, int wordsCount, Set<Feature> features,
-                            Map<Feature, Integer> featureCounts) {
+                            Map<Feature, Integer> featureCounts, int diphoneCount) {
         public Candidate(SentenceData data, int wordsCount, Set<Feature> features) {
             this(data, wordsCount, features, defaultFeatureCounts(features));
+        }
+
+        public Candidate(SentenceData data, int wordsCount, Set<Feature> features,
+                         Map<Feature, Integer> featureCounts) {
+            this(data, wordsCount, features, featureCounts, calculateDiphoneCount(featureCounts));
         }
 
         private static Map<Feature, Integer> defaultFeatureCounts(Set<Feature> features) {
@@ -50,6 +55,16 @@ public class CreateCorpus {
                 counts.put(f, 1);
             }
             return Collections.unmodifiableMap(counts);
+        }
+
+        private static int calculateDiphoneCount(Map<Feature, Integer> featureCounts) {
+            int count = 0;
+            for (Map.Entry<Feature, Integer> entry : featureCounts.entrySet()) {
+                if (entry.getKey().type() == FeatureType.DIPHONE) {
+                    count += entry.getValue();
+                }
+            }
+            return count;
         }
     }
 
@@ -141,22 +156,26 @@ public class CreateCorpus {
 
     /**
      * Вылічвае карыснасць (score) кандыдата з улікам квадратычнага змяншэння вагі:
-     * baseWeight / ((1 + count) * (1 + count)), нармалізаваную на колькасць слоў.
+     * baseWeight / ((1 + count) * (1 + count)), памножаную на колькасць паўтораў прыкметы ў сказе
+     * і нармалізаваную на агульную колькасць слоў у сказе.
      */
     protected double calculateScore(Candidate candidate, Map<Feature, Integer> corpusFeatureCounts) {
-        if (candidate.wordsCount() <= 0) {
+        int diphoneCount = candidate.wordsCount(); //diphoneCount();
+        if (diphoneCount <= 0) {
             return 0.0;
         }
         double totalWeight = 0.0;
-        for (Feature f : candidate.features()) {
-            double baseWeight = featureWeights.getOrDefault(f.type(), 0.0);
+        for (Map.Entry<Feature, Integer> entry : candidate.featureCounts().entrySet()) {
+            Feature feature = entry.getKey();
+            int occurrences = entry.getValue();
+            double baseWeight = featureWeights.getOrDefault(feature.type(), 0.0);
             if (baseWeight > 0.0) {
-                int count = corpusFeatureCounts.getOrDefault(f, 0);
+                int count = corpusFeatureCounts.getOrDefault(feature, 0);
                 long denom = (long) (1 + count) * (1 + count);
-                totalWeight += (baseWeight / denom);
+                totalWeight += occurrences * (baseWeight / denom);
             }
         }
-        return totalWeight / candidate.wordsCount();
+        return totalWeight / diphoneCount;
     }
 
     /**
@@ -348,7 +367,7 @@ public class CreateCorpus {
         CorpusStatistics.printCorpusStats("канец працы", finalCandidates, corpusFeatureCounts, availableFeatures);
         if (!allSelected.isEmpty()) {
             System.out.printf(Locale.US,
-                    "Карыснасць дададзеных сказаў (чым вышэй, тым больш новых і рэдкіх гукаў на 1 слова): першы сказ = %.4f, апошні = %.4f%n",
+                    "Карыснасць дададзеных сказаў (чым вышэй, тым больш новых і рэдкіх гукаў на 1 дыфон): першы сказ = %.4f, апошні = %.4f%n",
                     firstScore, lastScore);
         }
     }

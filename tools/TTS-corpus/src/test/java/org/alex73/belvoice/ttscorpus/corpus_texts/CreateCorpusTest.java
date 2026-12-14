@@ -64,22 +64,40 @@ class CreateCorpusTest {
     }
 
     @Test
-    void lengthNormalization() {
+    void diphoneNormalization() {
         CreateCorpus corpus = new CreateCorpus();
 
         Feature d1 = new Feature(FeatureType.DIPHONE, "d1");
+        Feature d2 = new Feature(FeatureType.DIPHONE, "d2");
+        Feature t1 = new Feature(FeatureType.TRIPHONE, "t1");
 
-        CreateCorpus.Candidate shortCand = new CreateCorpus.Candidate(new SentenceData("w1"), 1, Set.of(d1));
-        CreateCorpus.Candidate longCand = new CreateCorpus.Candidate(new SentenceData("w1 w2"), 2, Set.of(d1));
+        CreateCorpus.Candidate oneDiphone = new CreateCorpus.Candidate(
+                new SentenceData("w1"), 1, Set.of(d1),
+                Map.of(d1, 1));
+        CreateCorpus.Candidate twoDipphones = new CreateCorpus.Candidate(
+                new SentenceData("w1 w2"), 2, Set.of(d1, d2, t1),
+                Map.of(d1, 1, d2, 1, t1, 1));
 
         Map<Feature, Integer> counts = new HashMap<>();
-        double shortScore = corpus.calculateScore(shortCand, counts);
-        double longScore = corpus.calculateScore(longCand, counts);
+        assertEquals(100.0, corpus.calculateScore(oneDiphone, counts), 1e-6);
+        assertEquals(105.0, corpus.calculateScore(twoDipphones, counts), 1e-6);
+    }
 
-        // shortScore: 100 / 1 = 100, longScore: 100 / 2 = 50
-        assertEquals(100.0, shortScore, 1e-6);
-        assertEquals(50.0, longScore, 1e-6);
-        assertTrue(shortScore > longScore);
+    @Test
+    void repeatedFeatureOccurrencesAreIncludedInScore() {
+        CreateCorpus corpus = new CreateCorpus();
+
+        Feature d1 = new Feature(FeatureType.DIPHONE, "d1");
+        Feature t1 = new Feature(FeatureType.TRIPHONE, "t1");
+
+        CreateCorpus.Candidate repeated = new CreateCorpus.Candidate(
+                new SentenceData("abab"), 1, Set.of(d1, t1),
+                Map.of(d1, 2, t1, 2));
+
+        Map<Feature, Integer> counts = new HashMap<>();
+        assertEquals(2, repeated.diphoneCount());
+        // 2 * (100 / 1^2) + 2 * (10 / 1^2), normalized by 2 diphones = 110
+        assertEquals(110.0, corpus.calculateScore(repeated, counts), 1e-6);
     }
 
     @Test
@@ -188,7 +206,7 @@ class CreateCorpusTest {
 
         List<CreateCorpus.Candidate> pool = new ArrayList<>(List.of(c1, c2, c3));
 
-        // Batch 1 (N=1): c1 has 2 new diphones (score 200)
+        // Batch 1 (N=1): c1 has 2 new diphones (score 200 / 2 = 100)
         List<CreateCorpus.Candidate> batch1 = corpus.selectCorpusWithStats(pool, 1).selected();
         assertEquals(1, batch1.size());
         assertEquals("line1", batch1.get(0).data().text());
@@ -225,8 +243,8 @@ class CreateCorpusTest {
         Feature d3 = new Feature(FeatureType.DIPHONE, "d3");
         Feature d4 = new Feature(FeatureType.DIPHONE, "d4");
 
-        // c0 and c1 tie initially (score 200), c0 must win by earlier index.
-        // After c0 is selected (d1, d2 count -> 1), c1's score drops from 200 to 50,
+        // c0 and c1 tie initially (score 200 / 2 = 100), c0 must win by earlier index.
+        // After c0 is selected (d1, d2 count -> 1), c1's score drops from 100 to 25,
         // so c2 (d3, score 100) and c3 (d4, score 100) must be chosen before c1.
         CreateCorpus.Candidate c0 = new CreateCorpus.Candidate(new SentenceData("s0"), 1, Set.of(d1, d2));
         CreateCorpus.Candidate c1 = new CreateCorpus.Candidate(new SentenceData("s1"), 1, Set.of(d1, d2));
@@ -238,8 +256,8 @@ class CreateCorpusTest {
 
         List<String> texts = result.selected().stream().map(c -> c.data().text()).toList();
         assertEquals(List.of("s0", "s2", "s3", "s1"), texts);
-        assertEquals(200.0, result.firstScore(), 1e-6);
-        assertEquals(50.0, result.lastScore(), 1e-6);
+        assertEquals(100.0, result.firstScore(), 1e-6);
+        assertEquals(25.0, result.lastScore(), 1e-6);
         assertTrue(pool.isEmpty());
     }
 }

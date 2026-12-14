@@ -5,6 +5,7 @@ import org.alex73.belvoice.ttscorpus.g2p.G2PBelVoiceClient;
 import org.alex73.belvoice.ttscorpus.model.G2PResult;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
 
+import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,8 @@ import java.util.stream.Stream;
 public class PrepareTexts {
     private final G2PBelVoiceClient g2p;
 
+    private BufferedWriter errors;
+
     public PrepareTexts(G2PBelVoiceClient g2p) {
         this.g2p = Objects.requireNonNull(g2p, "g2p");
     }
@@ -39,11 +42,12 @@ public class PrepareTexts {
                     .filter(Files::isRegularFile)
                     .filter(p -> {
                         String name = p.getFileName().toString().toLowerCase();
-                        return !name.endsWith(".tsv") && !name.endsWith(".tsv.new");
+                        return !name.endsWith(".tsv") && !name.endsWith(".tsv.new") && !name.equals("errors.txt");
                     })
                     .sorted()
                     .toList();
         }
+        errors = Files.newBufferedWriter(inputDir.resolve("errors.txt"), StandardCharsets.UTF_8);
         try {
             files.parallelStream().forEach(file -> {
                 try {
@@ -55,6 +59,8 @@ public class PrepareTexts {
             });
         } catch (UncheckedIOException e) {
             throw e.getCause();
+        } finally {
+            errors.close();
         }
     }
 
@@ -92,7 +98,13 @@ public class PrepareTexts {
             FeatureExtractor.fillFeatures(data, result);
             return data;
         } catch (Exception e) {
-            System.err.println("Failed to transcribe line: " + line + " (" + e.getMessage() + ")");
+            synchronized (errors) {
+                try {
+                    errors.write(e.getMessage() + ": " + line + "\n");
+                } catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
+            }
             return null;
         }
     }

@@ -19,7 +19,8 @@ import java.util.Set;
  *    - транскрыбуе асобныя словы і пары слоў на стыках праз BelG2P ({@link G2PDirect});
  *    - захоўвае асноўны слоўнік у {@code <dictionary.tsv>};
  *    - побач стварае {@code grammardb.txt} (усе словы для праверкі BelG2P),
- *      {@code clusters_letters.tsv} і {@code clusters_tokens.tsv} (кластэры стыкаў для аналізу BelG2P).
+ *      {@code clusters_letters.tsv} і {@code clusters_tokens.tsv} (кластэры стыкаў для аналізу BelG2P),
+ *      а таксама матрыцы {@code diphone_combinations.tsv} і {@code diphone_boundary_combinations.tsv}.
  * <p>
  * Usage: DictionaryMain &lt;grammardb-dir&gt; &lt;dictionary.tsv&gt; &lt;pairsPerCombination&gt; &lt;maxPairs&gt; &lt;limitWords&gt;
  */
