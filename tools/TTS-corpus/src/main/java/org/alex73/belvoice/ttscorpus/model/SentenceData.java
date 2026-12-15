@@ -2,14 +2,18 @@ package org.alex73.belvoice.ttscorpus.model;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
+import java.util.function.Consumer;
 
 public class SentenceData {
     public static final String TSV_HEADER = "GROUP\tTEXT\tTRANSCRIPTION\tDIGRAPHS\tTRIGRAPHS\tDIPHONES\tTRIPHONES\tPHONETIC_RULES";
@@ -165,24 +169,160 @@ public class SentenceData {
      * Мусіць чытацца ў той самай паслядоўнасці, у якой былі запісаныя радкі ў файл, бо парадак сказаў у корпусе мусіць быць захаваны.
      */
     public static List<SentenceData> readTsv(Path file) {
+        try {
+            List<SentenceData> rows = new ArrayList<>();
+            readTsv(file, false, data -> rows.add(data));
+            return rows;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @FunctionalInterface
+    public interface TsvLineConsumer {
+        void accept(long byteOffset, SentenceData data);
+    }
+
+    private record OffsetLine(long byteOffset, String line) {
+    }
+
+    public static TsvColumns readTsvHeader(Path file) throws IOException {
         try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             String headerLine = reader.readLine();
             if (headerLine == null) {
                 return null;
             }
+            return TsvColumns.parse(headerLine);
+        }
+    }
+
+    public static void readTsv(Path file, boolean parallel, Consumer<SentenceData> consumer) throws IOException {
+        try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            String headerLine = reader.readLine();
+            if (headerLine == null) {
+                return;
+            }
             TsvColumns cols = TsvColumns.parse(headerLine);
             if (cols.maxCol < 0) {
-                return null;
+                return;
             }
-            return reader.lines().map(line -> {
+            (parallel ? reader.lines().parallel() : reader.lines()).map(line -> {
                 if (line.isEmpty()) {
                     return null;
                 }
                 return parseTsvLine(line, cols);
-            }).collect(Collectors.toList());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            }).forEach(consumer);
         }
+    }
+
+    /**
+     * Чытае TSV-файл па радках, перадаючы дакладны байтавы зрух ({@code byteOffset}) пачатку кожнага радка
+     * для наступнага выбарачнага чытання праз {@link #readTsvLineAt(RandomAccessFile, TsvColumns, long)}.
+     */
+    public static void readTsv(Path file, boolean parallel, TsvLineConsumer consumer) throws IOException {
+        final int batchSize = 4096;
+        byte[] buf = new byte[64 * 1024];
+        ByteArrayOutputStream lineBuf = new ByteArrayOutputStream(512);
+        List<OffsetLine> batch = new ArrayList<>(batchSize);
+        TsvColumns cols = null;
+        long filePos = 0;
+        long lineStartOffset = 0;
+
+        try (InputStream in = Files.newInputStream(file)) {
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                int start = 0;
+                for (int i = 0; i < n; i++) {
+                    if (buf[i] == '\n') {
+                        if (i > start) {
+                            lineBuf.write(buf, start, i - start);
+                        }
+                        String line = decodeLine(lineBuf);
+                        if (cols == null) {
+                            cols = TsvColumns.parse(line);
+                            if (cols.maxCol < 0) {
+                                return;
+                            }
+                        } else if (!line.isEmpty()) {
+                            batch.add(new OffsetLine(lineStartOffset, line));
+                            if (batch.size() >= batchSize) {
+                                processBatch(batch, cols, parallel, consumer);
+                                batch.clear();
+                            }
+                        }
+                        lineBuf.reset();
+                        lineStartOffset = filePos + i + 1;
+                        start = i + 1;
+                    }
+                }
+                if (start < n) {
+                    lineBuf.write(buf, start, n - start);
+                }
+                filePos += n;
+            }
+        }
+        if (lineBuf.size() > 0 && cols != null) {
+            String line = decodeLine(lineBuf);
+            if (!line.isEmpty()) {
+                batch.add(new OffsetLine(lineStartOffset, line));
+            }
+        }
+        if (!batch.isEmpty() && cols != null) {
+            processBatch(batch, cols, parallel, consumer);
+        }
+    }
+
+    private static void processBatch(List<OffsetLine> batch, TsvColumns cols, boolean parallel, TsvLineConsumer consumer) {
+        (parallel ? batch.parallelStream() : batch.stream()).forEach(item -> {
+            SentenceData data = parseTsvLine(item.line(), cols);
+            consumer.accept(item.byteOffset(), data);
+        });
+    }
+
+    private static String decodeLine(ByteArrayOutputStream lineBuf) {
+        byte[] bytes = lineBuf.toByteArray();
+        int len = bytes.length;
+        if (len > 0 && bytes[len - 1] == '\r') {
+            len--;
+        }
+        return new String(bytes, 0, len, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Чытае адзін радок TSV з файла па яго байтавым зруху {@code byteOffset}.
+     */
+    public static SentenceData readTsvLineAt(RandomAccessFile raf, TsvColumns cols, long byteOffset) throws IOException {
+        raf.seek(byteOffset);
+        byte[] buf = new byte[4096];
+        ByteArrayOutputStream lineBuf = null;
+        while (true) {
+            int n = raf.read(buf);
+            if (n == -1) {
+                break;
+            }
+            for (int i = 0; i < n; i++) {
+                if (buf[i] == '\n') {
+                    if (lineBuf == null) {
+                        int len = i;
+                        if (len > 0 && buf[len - 1] == '\r') {
+                            len--;
+                        }
+                        return parseTsvLine(new String(buf, 0, len, StandardCharsets.UTF_8), cols);
+                    } else {
+                        lineBuf.write(buf, 0, i);
+                        return parseTsvLine(decodeLine(lineBuf), cols);
+                    }
+                }
+            }
+            if (lineBuf == null) {
+                lineBuf = new ByteArrayOutputStream(n * 2);
+            }
+            lineBuf.write(buf, 0, n);
+        }
+        if (lineBuf == null || lineBuf.size() == 0) {
+            return null;
+        }
+        return parseTsvLine(decodeLine(lineBuf), cols);
     }
 
     private static SentenceData parseTsvLine(String line, TsvColumns cols) {
@@ -206,7 +346,7 @@ public class SentenceData {
         return value != null ? value : "";
     }
 
-    private static final class TsvColumns {
+    public static final class TsvColumns {
         final int groupIdx;
         final int wordsIdx;
         final int transcriptionIdx;

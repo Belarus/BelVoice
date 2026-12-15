@@ -49,14 +49,11 @@ public class PrepareTexts {
         }
         errors = Files.newBufferedWriter(inputDir.resolve("errors.txt"), StandardCharsets.UTF_8);
         try {
-            files.parallelStream().forEach(file -> {
-                try {
-                    Path tsvFile = prepareFile(file);
-                    System.out.println("Апрацаваны файл: " + file + " -> " + tsvFile);
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            });
+            for(Path file : files) {
+                System.out.println("Апрацоўка файла: " + file);
+                Path tsvFile = prepareFile(file);
+                System.out.println("Апрацаваны файл: " + file + " -> " + tsvFile);
+            }
         } catch (UncheckedIOException e) {
             throw e.getCause();
         } finally {
@@ -75,7 +72,7 @@ public class PrepareTexts {
         }
 
         List<String> rawLines = Files.readAllLines(inputFile, StandardCharsets.UTF_8);
-        List<SentenceData> rows = rawLines.stream()
+        List<SentenceData> rows = rawLines.parallelStream()
                 .map(PrepareTexts::cleanLine)
                 .filter(line -> !line.isEmpty())
                 .map(this::processLine)

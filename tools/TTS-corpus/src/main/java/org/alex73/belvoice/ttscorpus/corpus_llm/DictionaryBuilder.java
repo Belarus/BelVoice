@@ -4,6 +4,7 @@ import org.alex73.belvoice.ttscorpus.g2p.FeatureExtractor;
 import org.alex73.belvoice.ttscorpus.g2p.G2PDirect;
 import org.alex73.belvoice.ttscorpus.model.G2PResult;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
+import org.alex73.belvoice.ttscorpus.statistics.DiphonesMatrix;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

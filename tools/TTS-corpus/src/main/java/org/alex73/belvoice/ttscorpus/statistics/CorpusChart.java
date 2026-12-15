@@ -4,11 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import org.alex73.belvoice.ttscorpus.model.FeatureType;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
-import org.knowm.xchart.BitmapEncoder;
-import org.knowm.xchart.SwingWrapper;
-import org.knowm.xchart.XYChart;
-import org.knowm.xchart.XYChartBuilder;
-import org.knowm.xchart.XYSeries;
+import org.knowm.xchart.*;
 import org.knowm.xchart.style.Styler;
 import org.knowm.xchart.style.markers.SeriesMarkers;
 
@@ -465,7 +461,7 @@ public class CorpusChart {
             Path jsonFile = resolveOutputFile(outputDir, data.fileSuffix(), ".json");
             try {
                 XYChart chart = buildChart(data);
-                BitmapEncoder.saveBitmap(chart, pngFile.toString(), BitmapEncoder.BitmapFormat.PNG);
+                ChartEncoder.saveChart(chart, pngFile.toString(), "png");
                 Files.writeString(jsonFile, GSON.toJson(data.report()), StandardCharsets.UTF_8);
                 return new SavedFiles(pngFile, jsonFile);
             } catch (IOException e) {

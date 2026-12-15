@@ -1,8 +1,10 @@
 package org.alex73.belvoice.ttscorpus.statistics;
 
-import org.alex73.belvoice.ttscorpus.corpus_texts.CreateCorpus;
+import org.alex73.belvoice.ttscorpus.corpus_texts.CreateCorpusFromTexts;
 import org.alex73.belvoice.ttscorpus.model.Feature;
+import org.alex73.belvoice.ttscorpus.model.FeatureRegistry;
 import org.alex73.belvoice.ttscorpus.model.FeatureType;
+import org.alex73.belvoice.ttscorpus.model.SentenceData;
 
 import java.util.*;
 
@@ -14,16 +16,19 @@ public final class CorpusStatistics {
     }
 
     public static Map<FeatureType, Set<Feature>> collectAvailableFeatures(
-            Collection<CreateCorpus.Candidate> initialCandidates,
-            Collection<CreateCorpus.Candidate> rawCandidates) {
+            Collection<CreateCorpusFromTexts.Candidate> initialCandidates,
+            Collection<CreateCorpusFromTexts.Candidate> rawCandidates,
+            FeatureRegistry registry) {
         Map<FeatureType, Set<Feature>> available = new EnumMap<>(FeatureType.class);
-        for (CreateCorpus.Candidate c : initialCandidates) {
-            for (Feature f : c.features()) {
+        for (CreateCorpusFromTexts.Candidate c : initialCandidates) {
+            for (int id : c.featureIds()) {
+                Feature f = registry.getFeature(id);
                 available.computeIfAbsent(f.type(), k -> new HashSet<>()).add(f);
             }
         }
-        for (CreateCorpus.Candidate c : rawCandidates) {
-            for (Feature f : c.features()) {
+        for (CreateCorpusFromTexts.Candidate c : rawCandidates) {
+            for (int id : c.featureIds()) {
+                Feature f = registry.getFeature(id);
                 available.computeIfAbsent(f.type(), k -> new HashSet<>()).add(f);
             }
         }
@@ -31,33 +36,31 @@ public final class CorpusStatistics {
     }
 
     public static void printCorpusStats(String label,
-                                        List<CreateCorpus.Candidate> corpusCandidates,
-                                        Map<Feature, Integer> featureCounts,
-                                        Map<FeatureType, Set<Feature>> availableFeatures) {
+                                        List<SentenceData> sentences,
+                                        int[] wordLengths,
+                                        Map<Feature, Integer> featureCounts) {
         System.out.println("=== Статыстыка корпуса (" + label + ") ===");
-        if (corpusCandidates.isEmpty()) {
+        if (sentences.isEmpty()) {
             System.out.println("Корпус пусты (0 радкоў).");
             System.out.println("======================");
             return;
         }
 
         int totalWords = 0;
-        int[] wordLengths = new int[corpusCandidates.size()];
-        int[] charLengths = new int[corpusCandidates.size()];
-        for (int i = 0; i < corpusCandidates.size(); i++) {
-            CreateCorpus.Candidate c = corpusCandidates.get(i);
-            int w = c.wordsCount();
-            wordLengths[i] = w;
-            charLengths[i] = c.data().text().length();
+        int[] sortedWordLengths = Arrays.copyOf(wordLengths, wordLengths.length);
+        int[] charLengths = new int[sentences.size()];
+        for (int i = 0; i < sentences.size(); i++) {
+            int w = sortedWordLengths[i];
+            charLengths[i] = sentences.get(i).text().length();
             totalWords += w;
         }
-        Arrays.sort(wordLengths);
+        Arrays.sort(sortedWordLengths);
         Arrays.sort(charLengths);
 
-        System.out.printf(Locale.US, "Усяго ў корпусе: %d сказаў, %d слоў%n", corpusCandidates.size(), totalWords);
+        System.out.printf(Locale.US, "Усяго ў корпусе: %d сказаў, %d слоў%n", sentences.size(), totalWords);
         System.out.printf(Locale.US, "Даўжыня сказа (у словах): ад %d да %d (палова сказаў <= %.1f, у сярэднім %.2f)%n",
-                wordLengths[0], wordLengths[wordLengths.length - 1],
-                median(wordLengths), (double) totalWords / corpusCandidates.size());
+                sortedWordLengths[0], sortedWordLengths[sortedWordLengths.length - 1],
+                median(sortedWordLengths), (double) totalWords / sentences.size());
         System.out.printf(Locale.US, "Даўжыня сказа (у сімвалах): ад %d да %d (палова сказаў <= %.1f)%n",
                 charLengths[0], charLengths[charLengths.length - 1], median(charLengths));
 
@@ -81,8 +84,7 @@ public final class CorpusStatistics {
                     }
                 }
             }
-            Set<Feature> poolFeatures = availableFeatures.getOrDefault(type, Set.of());
-            if (counts.isEmpty() && poolFeatures.isEmpty()) {
+            if (counts.isEmpty()) {
                 continue;
             }
             Collections.sort(counts);
@@ -92,14 +94,6 @@ public final class CorpusStatistics {
                 case PHONETIC_RULE -> "Фанетычныя правілы";
                 default -> type.name();
             };
-            if (!poolFeatures.isEmpty()) {
-                double pct = 100.0 * counts.size() / poolFeatures.size();
-                int uncovered = Math.max(0, poolFeatures.size() - counts.size());
-                System.out.printf(Locale.US, "  %s: пакрыта %d з %d магчымых (%.1f%%, засталося непакрытых %d)%n",
-                        typeName, counts.size(), poolFeatures.size(), pct, uncovered);
-            } else {
-                System.out.printf(Locale.US, "  %s: %d розных%n", typeName, counts.size());
-            }
             if (!counts.isEmpty()) {
                 int[] arr = counts.stream().mapToInt(Integer::intValue).toArray();
                 double mean = Arrays.stream(arr).average().orElse(0.0);

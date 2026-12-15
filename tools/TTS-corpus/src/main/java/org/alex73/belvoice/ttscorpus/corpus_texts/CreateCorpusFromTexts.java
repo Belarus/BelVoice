@@ -1,13 +1,18 @@
 package org.alex73.belvoice.ttscorpus.corpus_texts;
 
 import org.alex73.belvoice.ttscorpus.g2p.FeatureExtractor;
+import org.alex73.belvoice.ttscorpus.model.CorpusScoring;
 import org.alex73.belvoice.ttscorpus.model.Feature;
+import org.alex73.belvoice.ttscorpus.model.FeatureRegistry;
 import org.alex73.belvoice.ttscorpus.model.FeatureType;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
 import org.alex73.belvoice.ttscorpus.statistics.CorpusChart;
 import org.alex73.belvoice.ttscorpus.statistics.CorpusStatistics;
 
 import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -28,44 +33,16 @@ import java.util.stream.Stream;
  * (з улікам квадратычнага змяншэння вагі ўжо пакрытых дыфонаў і трыфонаў) і атамарна запісвае іх у {@code outputFile},
  * пакуль у {@code outputFile} не будзе дасягнута {@code maxWords} слоў.
  */
-public class CreateCorpus {
+public class CreateCorpusFromTexts {
 
-    public static final Map<FeatureType, Double> DEFAULT_FEATURE_WEIGHTS = Map.of(
-            FeatureType.DIPHONE, 100.0,
-            FeatureType.TRIPHONE, 10.0
-    );
+    public static final Map<FeatureType, Double> DEFAULT_FEATURE_WEIGHTS = CorpusScoring.DEFAULT_FEATURE_WEIGHTS;
 
     private final Map<FeatureType, Double> featureWeights;
-    private final Map<Feature, Integer> corpusFeatureCounts = new HashMap<>();
+    private final double[] weightsByType;
+    private final FeatureRegistry featureRegistry = new FeatureRegistry();
+    private int[] corpusFeatureCounts = new int[0];
 
-    public record Candidate(SentenceData data, int wordsCount, Set<Feature> features,
-                            Map<Feature, Integer> featureCounts, int diphoneCount) {
-        public Candidate(SentenceData data, int wordsCount, Set<Feature> features) {
-            this(data, wordsCount, features, defaultFeatureCounts(features));
-        }
-
-        public Candidate(SentenceData data, int wordsCount, Set<Feature> features,
-                         Map<Feature, Integer> featureCounts) {
-            this(data, wordsCount, features, featureCounts, calculateDiphoneCount(featureCounts));
-        }
-
-        private static Map<Feature, Integer> defaultFeatureCounts(Set<Feature> features) {
-            Map<Feature, Integer> counts = new HashMap<>(features.size());
-            for (Feature f : features) {
-                counts.put(f, 1);
-            }
-            return Collections.unmodifiableMap(counts);
-        }
-
-        private static int calculateDiphoneCount(Map<Feature, Integer> featureCounts) {
-            int count = 0;
-            for (Map.Entry<Feature, Integer> entry : featureCounts.entrySet()) {
-                if (entry.getKey().type() == FeatureType.DIPHONE) {
-                    count += entry.getValue();
-                }
-            }
-            return count;
-        }
+    public record Candidate(int fileId, long byteOffset, int wordsCount, int[] featureIds, int diphoneCount) {
     }
 
     protected record SelectionResult(List<Candidate> selected, double firstScore, double lastScore) {
@@ -90,16 +67,13 @@ public class CreateCorpus {
     private final List<Candidate> initialCandidates = new ArrayList<>();
     private boolean outputFileHasHeader = false;
 
-    public CreateCorpus() {
+    public CreateCorpusFromTexts() {
         this(null);
     }
 
-    public CreateCorpus(Path outputFile) {
-        Map<FeatureType, Double> weights = new EnumMap<>(FeatureType.class);
-        for (FeatureType type : FeatureType.values()) {
-            weights.put(type, DEFAULT_FEATURE_WEIGHTS.getOrDefault(type, 0.0));
-        }
-        this.featureWeights = Collections.unmodifiableMap(weights);
+    public CreateCorpusFromTexts(Path outputFile) {
+        this.featureWeights = CorpusScoring.normalizeWeights(DEFAULT_FEATURE_WEIGHTS);
+        this.weightsByType = CorpusScoring.toWeightArray(this.featureWeights);
         this.outputFile = outputFile;
 
         if (outputFile == null) {
@@ -121,14 +95,43 @@ public class CreateCorpus {
                 .map(this::createCandidate)
                 .toList());
 
-        corpusFeatureCounts.clear();
-        for (Candidate c : initialCandidates) {
-            for (Map.Entry<Feature, Integer> entry : c.featureCounts().entrySet()) {
-                corpusFeatureCounts.merge(entry.getKey(), entry.getValue(), Integer::sum);
-            }
+        corpusFeatureCounts = new int[featureRegistry.size()];
+        for (SentenceData line : existingLines) {
+            addSentenceFeaturesToCorpus(line);
         }
         String fileName = outputFile != null ? outputFile.getFileName().toString() : "";
-        CorpusStatistics.printCorpusStats("пачатак, з " + fileName, initialCandidates, corpusFeatureCounts, Map.of());
+        int[] initialWordLengths = initialCandidates.stream().mapToInt(Candidate::wordsCount).toArray();
+        CorpusStatistics.printCorpusStats("пачатак, з " + fileName, existingLines, initialWordLengths, buildCorpusFeatureCountsMap());
+    }
+
+    public FeatureRegistry getFeatureRegistry() {
+        return featureRegistry;
+    }
+
+    private void addCorpusFeatureCount(int featureId, int delta) {
+        if (featureId >= corpusFeatureCounts.length) {
+            int newSize = Math.max(featureId + 1, Math.max(16, corpusFeatureCounts.length * 2));
+            corpusFeatureCounts = Arrays.copyOf(corpusFeatureCounts, newSize);
+        }
+        corpusFeatureCounts[featureId] += delta;
+    }
+
+    private void addSentenceFeaturesToCorpus(SentenceData line) {
+        for (Map.Entry<Feature, Integer> entry : FeatureExtractor.extractFeatureCounts(line).entrySet()) {
+            int id = featureRegistry.getOrCreateId(entry.getKey());
+            addCorpusFeatureCount(id, entry.getValue());
+        }
+    }
+
+    private Map<Feature, Integer> buildCorpusFeatureCountsMap() {
+        Map<Feature, Integer> map = new HashMap<>();
+        for (int id = 0; id < corpusFeatureCounts.length; id++) {
+            int count = corpusFeatureCounts[id];
+            if (count > 0) {
+                map.put(featureRegistry.getFeature(id), count);
+            }
+        }
+        return map;
     }
 
     /**
@@ -147,35 +150,68 @@ public class CreateCorpus {
     }
 
     /**
-     * Стварае аб'ект Candidate для радка.
+     * Стварае аб'ект Candidate для радка (у памяці, без прывязкі да файла).
      */
     public Candidate createCandidate(SentenceData line) {
-        Map<Feature, Integer> counts = FeatureExtractor.extractFeatureCounts(line);
-        return new Candidate(line, extractWordsCount(line.text()), counts.keySet(), Collections.unmodifiableMap(counts));
+        return createCandidate(line, -1, -1L);
     }
 
     /**
-     * Вылічвае карыснасць (score) кандыдата з улікам квадратычнага змяншэння вагі:
-     * baseWeight / ((1 + count) * (1 + count)), памножаную на колькасць паўтораў прыкметы ў сказе
-     * і нармалізаваную на агульную колькасць слоў у сказе.
+     * Стварае аб'ект Candidate для радка з прывязкай да файла і байтавага зруху.
      */
-    protected double calculateScore(Candidate candidate, Map<Feature, Integer> corpusFeatureCounts) {
-        int diphoneCount = candidate.wordsCount(); //diphoneCount();
-        if (diphoneCount <= 0) {
-            return 0.0;
-        }
-        double totalWeight = 0.0;
-        for (Map.Entry<Feature, Integer> entry : candidate.featureCounts().entrySet()) {
+    public Candidate createCandidate(SentenceData line, int fileId, long byteOffset) {
+        Map<Feature, Integer> counts = FeatureExtractor.extractFeatureCounts(line);
+        int diphoneCount = 0;
+        int[] featureIds = new int[counts.size()];
+        int idx = 0;
+        for (Map.Entry<Feature, Integer> entry : counts.entrySet()) {
             Feature feature = entry.getKey();
-            int occurrences = entry.getValue();
-            double baseWeight = featureWeights.getOrDefault(feature.type(), 0.0);
-            if (baseWeight > 0.0) {
-                int count = corpusFeatureCounts.getOrDefault(feature, 0);
-                long denom = (long) (1 + count) * (1 + count);
-                totalWeight += occurrences * (baseWeight / denom);
+            featureIds[idx++] = featureRegistry.getOrCreateId(feature);
+            if (feature.type() == FeatureType.DIPHONE) {
+                diphoneCount += entry.getValue();
             }
         }
-        return totalWeight / diphoneCount;
+        return new Candidate(fileId, byteOffset, extractWordsCount(line.text()), featureIds, diphoneCount);
+    }
+
+    /**
+     * Стварае аб'ект Candidate для тэстаў з набору прыкмет.
+     */
+    public Candidate createCandidate(int wordsCount, Set<Feature> features) {
+        int[] featureIds = new int[features.size()];
+        int diphoneCount = 0;
+        int idx = 0;
+        for (Feature f : features) {
+            featureIds[idx++] = featureRegistry.getOrCreateId(f);
+            if (f.type() == FeatureType.DIPHONE) {
+                diphoneCount++;
+            }
+        }
+        return new Candidate(-1, -1L, wordsCount, featureIds, diphoneCount);
+    }
+
+    /**
+     * Вылічвае карыснасць (score) кандыдата з улікам квадратычнага змяншэння вагі
+     * і нармалізацыяй на агульную колькасць слоў у сказе.
+     */
+    protected double calculateScore(Candidate candidate, Map<Feature, Integer> counts) {
+        return CorpusScoring.calculateScore(
+                candidate.featureIds(),
+                candidate.wordsCount(),
+                counts,
+                featureRegistry,
+                featureWeights
+        );
+    }
+
+    private double calculateScore(Candidate candidate) {
+        return CorpusScoring.calculateScore(
+                candidate.featureIds(),
+                candidate.wordsCount(),
+                corpusFeatureCounts,
+                featureRegistry,
+                weightsByType
+        );
     }
 
     /**
@@ -193,7 +229,7 @@ public class CreateCorpus {
         }
         List<ScoredCandidate> byListIndex = new ArrayList<>(rawCandidateLines.size());
         PriorityQueue<ScoredCandidate> pq = buildCandidateQueue(rawCandidateLines, byListIndex);
-        return selectFromQueue(pq, rawCandidateLines, byListIndex, maxLinesToSelect, 0);
+        return selectFromQueue(pq, rawCandidateLines, byListIndex, maxLinesToSelect, 0, null, null);
     }
 
     private PriorityQueue<ScoredCandidate> buildCandidateQueue(List<Candidate> candidates,
@@ -203,7 +239,7 @@ public class CreateCorpus {
                 .parallel()
                 .mapToObj(i -> {
                     Candidate c = candidates.get(i);
-                    double score = calculateScore(c, corpusFeatureCounts);
+                    double score = calculateScore(c);
                     return new ScoredCandidate(c, i, i, score);
                 })
                 .toArray(ScoredCandidate[]::new);
@@ -235,7 +271,9 @@ public class CreateCorpus {
                                             List<Candidate> rawCandidateLines,
                                             List<ScoredCandidate> byListIndex,
                                             int maxLinesToSelect,
-                                            int maxWordsToSelect) {
+                                            int maxWordsToSelect,
+                                            RandomAccessFile[] rafs,
+                                            SentenceData.TsvColumns[] fileColumns) {
         List<Candidate> selected = new ArrayList<>();
         int targetCount = (maxLinesToSelect > 0) ? maxLinesToSelect : pq.size();
         int selectedWords = 0;
@@ -246,7 +284,7 @@ public class CreateCorpus {
                 && selected.size() < targetCount
                 && (maxWordsToSelect <= 0 || selectedWords < maxWordsToSelect)) {
             ScoredCandidate top = pq.poll();
-            double currentScore = calculateScore(top.candidate, corpusFeatureCounts);
+            double currentScore = calculateScore(top.candidate);
             if (currentScore <= 0.0) {
                 continue;
             }
@@ -281,8 +319,22 @@ public class CreateCorpus {
                 byListIndex.remove(lastIdx);
             }
 
-            for (Map.Entry<Feature, Integer> entry : top.candidate.featureCounts().entrySet()) {
-                corpusFeatureCounts.merge(entry.getKey(), entry.getValue(), Integer::sum);
+            if (top.candidate.fileId() >= 0 && rafs != null && fileColumns != null) {
+                try {
+                    SentenceData data = SentenceData.readTsvLineAt(
+                            rafs[top.candidate.fileId()],
+                            fileColumns[top.candidate.fileId()],
+                            top.candidate.byteOffset());
+                    if (data != null) {
+                        addSentenceFeaturesToCorpus(data);
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            } else {
+                for (int id : top.candidate.featureIds()) {
+                    addCorpusFeatureCount(id, 1);
+                }
             }
         }
 
@@ -311,30 +363,75 @@ public class CreateCorpus {
                     .sorted()
                     .toList();
         }
-        List<Candidate> newCandidates = tsvFiles.stream()
-                .map(SentenceData::readTsv).flatMap(List::stream)
-                .parallel()
-                .filter(s -> !seenTexts.contains(s.text()))
-                .map(this::createCandidate)
-                .collect(Collectors.toList());
+        System.out.println("Знойдзеныя .tsv файлы у каталогу: " + tsvFiles);
+        List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        List<Candidate> newCandidates = Collections.synchronizedList(new ArrayList<>());
+        SentenceData.TsvColumns[] fileColumns = new SentenceData.TsvColumns[tsvFiles.size()];
+        for (int i = 0; i < tsvFiles.size(); i++) {
+            final int fileId = i;
+            Path tsvFile = tsvFiles.get(i);
+            System.out.println("Чытанне файла: " + tsvFile);
+            fileColumns[fileId] = SentenceData.readTsvHeader(tsvFile);
+            SentenceData.readTsv(tsvFile, true, (byteOffset, s) -> {
+                if (seenTexts.contains(s.text())) {
+                    return;
+                }
+                try {
+                    newCandidates.add(createCandidate(s, fileId, byteOffset));
+                } catch (RuntimeException e) {
+                    errors.add(e.getMessage() != null ? e.getMessage() : e.toString());
+                }
+            });
+        }
 
         System.out.println("Прачытана новых унікальных радкоў-кандыдатаў з каталога: " + newCandidates.size());
-
-        Map<FeatureType, Set<Feature>> availableFeatures =
-                CorpusStatistics.collectAvailableFeatures(initialCandidates, newCandidates);
 
         if (outputFile.getParent() != null) {
             Files.createDirectories(outputFile.getParent());
         }
 
-        PriorityQueue<ScoredCandidate> candidateQueue = buildCandidateQueue(newCandidates, null);
-        int wordsToSelect = (maxWords > 0) ? (maxWords - existingWords) : 0;
-        SelectionResult result = selectFromQueue(candidateQueue, null, null, 0, wordsToSelect);
-        List<Candidate> allSelected = result.selected();
-        double firstScore = result.firstScore();
-        double lastScore = result.lastScore();
+        if (!errors.isEmpty()) {
+            Path errorsFile = Path.of(outputFile.toString() + ".errors");
+            Files.write(errorsFile, errors, StandardCharsets.UTF_8);
+            System.out.println("Запісана памылак апрацоўкі радкоў у " + errorsFile + ": " + errors.size());
+        }
 
-        if (!allSelected.isEmpty() || !outputFileHasHeader) {
+        List<Candidate> allSelected;
+        double firstScore;
+        double lastScore;
+        List<SentenceData> selectedSentences;
+        RandomAccessFile[] rafs = new RandomAccessFile[tsvFiles.size()];
+        try {
+            for (int i = 0; i < tsvFiles.size(); i++) {
+                rafs[i] = new RandomAccessFile(tsvFiles.get(i).toFile(), "r");
+            }
+
+            PriorityQueue<ScoredCandidate> candidateQueue = buildCandidateQueue(newCandidates, null);
+            int wordsToSelect = (maxWords > 0) ? (maxWords - existingWords) : 0;
+            SelectionResult result = selectFromQueue(candidateQueue, null, null, 0, wordsToSelect, rafs, fileColumns);
+            allSelected = result.selected();
+            firstScore = result.firstScore();
+            lastScore = result.lastScore();
+
+            selectedSentences = new ArrayList<>(allSelected.size());
+            for (Candidate c : allSelected) {
+                SentenceData data = SentenceData.readTsvLineAt(rafs[c.fileId()], fileColumns[c.fileId()], c.byteOffset());
+                if (data != null) {
+                    selectedSentences.add(data);
+                }
+            }
+        } finally {
+            for (RandomAccessFile raf : rafs) {
+                if (raf != null) {
+                    try {
+                        raf.close();
+                    } catch (IOException ignored) {
+                    }
+                }
+            }
+        }
+
+        if (!selectedSentences.isEmpty() || !outputFileHasHeader) {
             Path targetDir = (outputFile.getParent() != null) ? outputFile.getParent() : Path.of(".");
             Path tempFile = Files.createTempFile(targetDir, outputFile.getFileName().toString() + ".", ".tmp");
             try {
@@ -344,8 +441,8 @@ public class CreateCorpus {
                     for (SentenceData existing : existingLines) {
                         SentenceData.writeRow(writer, existing);
                     }
-                    for (Candidate c : allSelected) {
-                        SentenceData.writeRow(writer, c.data());
+                    for (SentenceData selectedSentence : selectedSentences) {
+                        SentenceData.writeRow(writer, selectedSentence);
                     }
                 }
                 try {
@@ -360,11 +457,18 @@ public class CreateCorpus {
         }
         System.out.println("Адабрана і запісана новых радкоў у " + outputFile + ": " + allSelected.size());
 
-        List<Candidate> finalCandidates = new ArrayList<>(initialCandidates.size() + allSelected.size());
-        finalCandidates.addAll(initialCandidates);
-        finalCandidates.addAll(allSelected);
+        List<SentenceData> finalSentences = new ArrayList<>(existingLines.size() + selectedSentences.size());
+        finalSentences.addAll(existingLines);
+        finalSentences.addAll(selectedSentences);
+        int[] finalWordLengths = new int[initialCandidates.size() + allSelected.size()];
+        for (int i = 0; i < initialCandidates.size(); i++) {
+            finalWordLengths[i] = initialCandidates.get(i).wordsCount();
+        }
+        for (int i = 0; i < allSelected.size(); i++) {
+            finalWordLengths[initialCandidates.size() + i] = allSelected.get(i).wordsCount();
+        }
 
-        CorpusStatistics.printCorpusStats("канец працы", finalCandidates, corpusFeatureCounts, availableFeatures);
+        CorpusStatistics.printCorpusStats("канец працы", finalSentences, finalWordLengths, buildCorpusFeatureCountsMap());
         if (!allSelected.isEmpty()) {
             System.out.printf(Locale.US,
                     "Карыснасць дададзеных сказаў (чым вышэй, тым больш новых і рэдкіх гукаў на 1 дыфон): першы сказ = %.4f, апошні = %.4f%n",
@@ -382,6 +486,6 @@ public class CreateCorpus {
         Path outputFile = Path.of(args[1]);
         int hours = (args.length == 3) ? Integer.parseInt(args[2]) : 0;
 
-        new CreateCorpus(outputFile).generateCorpus(inputDir, (int) CorpusChart.WORDS_PER_MINUTE * 60 * hours);
+        new CreateCorpusFromTexts(outputFile).generateCorpus(inputDir, (int) CorpusChart.WORDS_PER_MINUTE * 60 * hours);
     }
 }

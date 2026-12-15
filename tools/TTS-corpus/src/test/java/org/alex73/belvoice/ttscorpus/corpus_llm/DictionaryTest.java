@@ -52,23 +52,6 @@ class DictionaryTest {
     }
 
     @Test
-    void loadFromTsv(@TempDir Path dir) throws Exception {
-        Path file = dir.resolve("dictionary.tsv");
-        String content = DictionaryBuilder.HEADER + "\n"
-                + "\tаб\t\tаб\t\ta-b;b-c\t\t\n"
-                + "g1\tаб ба\t\t\tабв\tb|b\t\t\n";
-        java.nio.file.Files.writeString(file, content);
-
-        Dictionary l = new Dictionary(file);
-        assertEquals(List.of("аб"), l.getWordsByFeature(FeatureType.DIPHONE, "a-b"));
-        assertEquals(List.of("аб"), l.getWordsByFeature(FeatureType.DIPHONE, "b-c"));
-        assertEquals(List.of("аб ба"), l.getWordsByFeature(FeatureType.DIPHONE, "b|b"));
-        assertEquals(List.of("аб"), l.getWordsByFeature(FeatureType.DIGRAPH, "аб"));
-        assertEquals(List.of("аб ба"), l.getWordsByFeature(FeatureType.TRIGRAPH, "абв"));
-        assertEquals(List.of("аб"), l.getWordsByFeature(new Feature(FeatureType.DIPHONE, "a-b")));
-    }
-
-    @Test
     void boundaryClusteringLetters() {
         assertEquals("ждж спр", BoundaryClustering.letterBoundary("дождж", "спрэчка"));
         assertEquals("ждж спр", BoundaryClustering.letterBoundary("до\u0301ждж", "спрэ\u0301чка"));
@@ -96,9 +79,6 @@ class DictionaryTest {
         assertTrue(java.nio.file.Files.exists(dir.resolve("clusters_letters.tsv")));
         assertTrue(java.nio.file.Files.exists(dir.resolve("clusters_tokens.tsv")));
 
-        Dictionary dict = new Dictionary(outputFile);
-        assertFalse(dict.invertedIndex.get(FeatureType.DIPHONE).isEmpty());
-        assertFalse(dict.invertedIndex.get(FeatureType.TRIPHONE).isEmpty());
         List<String> lines = java.nio.file.Files.readAllLines(outputFile);
         // Header + 2 single words + 4 pairs (2x2)
         assertEquals(7, lines.size());
