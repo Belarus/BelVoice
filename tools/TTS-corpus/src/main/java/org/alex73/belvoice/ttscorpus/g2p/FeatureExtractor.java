@@ -25,49 +25,88 @@ public final class FeatureExtractor {
     }
 
     /**
-     * Extracts all features (digraphs, trigraphs, diphones, triphones, phonetic rules) into WordData.
+     * Запаўняе транскрыпцыю і фанетычныя правілы ў SentenceData з G2PResult.
      */
     public static void fillFeatures(SentenceData data, G2PResult r) {
-        if (data.text() != null) {
-            List<String> digraphs = textWindows(data.text(), 2);
-            if (!digraphs.isEmpty()) {
-                data.setDigraphs(String.join(";", digraphs));
-            }
-            List<String> trigraphs = textWindows(data.text(), 3);
-            if (!trigraphs.isEmpty()) {
-                data.setTrigraphs(String.join(";", trigraphs));
-            }
+        if (data == null || r == null) {
+            return;
         }
-        byte[] tokens = TokenStr.str2tokens(r.transcription());
         data.setTranscription(r.transcription());
-        List<String> diphones = windows(tokens, 2);
-        if (!diphones.isEmpty()) {
-            data.setDiphones(String.join(";", diphones));
-        }
-        List<String> triphones = windows(tokens, 3);
-        if (!triphones.isEmpty()) {
-            data.setTriphones(String.join(";", triphones));
-        }
-        if (!r.rules().isEmpty()) {
+        if (r.rules() != null && !r.rules().isEmpty()) {
             Set<String> rules = new LinkedHashSet<>(r.rules());
             data.setPhoneticRules(String.join(";", rules));
+        } else {
+            data.setPhoneticRules(null);
         }
     }
 
     /**
-     * Extracts all features with their occurrence counts from precomputed {@link SentenceData} fields.
+     * Вылічвае ўсе прыкметы і іх колькасці непасрэдна з тэксту, транскрыпцыі і фанетычных правілаў {@link SentenceData}.
      */
     public static Map<Feature, Integer> extractFeatureCounts(SentenceData data) {
         Map<Feature, Integer> counts = new LinkedHashMap<>();
         if (data == null) {
             return counts;
         }
-        addSemicolonFeatureCounts(counts, FeatureType.DIGRAPH, data.digraph());
-        addSemicolonFeatureCounts(counts, FeatureType.TRIGRAPH, data.trigraph());
-        addSemicolonFeatureCounts(counts, FeatureType.DIPHONE, data.diphone());
-        addSemicolonFeatureCounts(counts, FeatureType.TRIPHONE, data.triphone());
+        if (data.text() != null && !data.text().isEmpty()) {
+            addFeatureCounts(counts, FeatureType.DIGRAPH, textWindows(data.text(), 2));
+            addFeatureCounts(counts, FeatureType.TRIGRAPH, textWindows(data.text(), 3));
+        }
+        if (data.transcription() != null && !data.transcription().isEmpty()) {
+            byte[] tokens = TokenStr.str2tokens(data.transcription());
+            addFeatureCounts(counts, FeatureType.DIPHONE, windows(tokens, 2));
+            addFeatureCounts(counts, FeatureType.TRIPHONE, windows(tokens, 3));
+        }
         addSemicolonFeatureCounts(counts, FeatureType.PHONETIC_RULE, data.phoneticRule());
         return counts;
+    }
+
+    public static List<String> extractDiphones(String transcription) {
+        if (transcription == null || transcription.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return windows(TokenStr.str2tokens(transcription), 2);
+    }
+
+    public static List<String> extractFeatures(SentenceData data, FeatureType type) {
+        if (data == null || type == null) {
+            return Collections.emptyList();
+        }
+        return switch (type) {
+            case DIGRAPH -> data.text() != null && !data.text().isEmpty()
+                    ? textWindows(data.text(), 2) : Collections.emptyList();
+            case TRIGRAPH -> data.text() != null && !data.text().isEmpty()
+                    ? textWindows(data.text(), 3) : Collections.emptyList();
+            case DIPHONE -> extractDiphones(data.transcription());
+            case TRIPHONE -> data.transcription() != null && !data.transcription().isEmpty()
+                    ? windows(TokenStr.str2tokens(data.transcription()), 3) : Collections.emptyList();
+            case PHONETIC_RULE -> splitSemicolonValues(data.phoneticRule());
+            default -> Collections.emptyList();
+        };
+    }
+
+    private static void addFeatureCounts(Map<Feature, Integer> counts, FeatureType type, List<String> values) {
+        for (String val : values) {
+            counts.merge(new Feature(type, val), 1, Integer::sum);
+        }
+    }
+
+    private static List<String> splitSemicolonValues(String semicolonValues) {
+        if (semicolonValues == null || semicolonValues.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<String> result = new ArrayList<>();
+        int len = semicolonValues.length();
+        int start = 0;
+        for (int i = 0; i <= len; i++) {
+            if (i == len || semicolonValues.charAt(i) == ';') {
+                if (i > start) {
+                    result.add(semicolonValues.substring(start, i));
+                }
+                start = i + 1;
+            }
+        }
+        return result;
     }
 
     private static void addSemicolonFeatureCounts(Map<Feature, Integer> counts, FeatureType type, String semicolonValues) {

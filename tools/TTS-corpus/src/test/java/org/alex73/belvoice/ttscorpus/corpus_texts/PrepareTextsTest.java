@@ -72,21 +72,18 @@ class PrepareTextsTest {
         assertEquals(2, lines1.size());
         assertEquals(SentenceData.TSV_HEADER, lines1.get(0));
         String[] cols1 = lines1.get(1).split("\t", -1);
-        assertEquals(8, cols1.length);
+        assertEquals(4, cols1.length);
         assertEquals("", cols1[0]);
         assertEquals("прывіта\u0301нне", cols1[1]);
         assertEquals("ˈab ʋʲɣː", cols1[2]);
-        assertFalse(cols1[3].isEmpty()); // DIGRAPH
-        assertFalse(cols1[4].isEmpty()); // TRIGRAPH
-        assertFalse(cols1[5].isEmpty()); // DIPHONE
-        assertFalse(cols1[6].isEmpty()); // TRIPHONE
-        assertEquals("R1", cols1[7]);
+        assertEquals("R1", cols1[3]);
 
         List<String> lines2 = Files.readAllLines(tsv2);
         assertEquals(2, lines2.size());
         String[] cols2 = lines2.get(1).split("\t", -1);
+        assertEquals(4, cols2.length);
         assertEquals("дзень до\u0301бры", cols2[1]);
-        assertEquals("R2;R1", cols2[7]);
+        assertEquals("R2;R1", cols2[3]);
     }
 
     @Test
@@ -96,7 +93,7 @@ class PrepareTextsTest {
 
         Path tsvFile = dir.resolve("book.tsv");
         String existingContent = SentenceData.TSV_HEADER + "\n"
-                + "пе\u0301ршы радок\tˈab\tаб\tабв\ta-b\ta-b-v\tR1\n";
+                + "\tпе\u0301ршы радок\tˈab\tR1\n";
         Files.writeString(tsvFile, existingContent);
 
         MockG2PService g2p = new MockG2PService();

@@ -2,6 +2,7 @@ package org.alex73.belvoice.ttscorpus.statistics;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import org.alex73.belvoice.ttscorpus.g2p.FeatureExtractor;
 import org.alex73.belvoice.ttscorpus.model.FeatureType;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
 import org.knowm.xchart.*;
@@ -209,39 +210,28 @@ public class CorpusChart {
 
         for (int i = 0; i < n; i++) {
             SentenceData sentence = sentences.get(i);
-            String semicolonValues = extractFeatureString(sentence, type);
-            if (semicolonValues != null && !semicolonValues.isEmpty()) {
-                int len = semicolonValues.length();
-                int start = 0;
-                for (int j = 0; j <= len; j++) {
-                    if (j == len || semicolonValues.charAt(j) == ';') {
-                        if (j > start) {
-                            String feat = semicolonValues.substring(start, j);
-                            int oldCnt = counts.getOrDefault(feat, 0);
-                            int newCnt = oldCnt + 1;
-                            counts.put(feat, newCnt);
-                            freqTracker.update(oldCnt, newCnt);
+            for (String feat : FeatureExtractor.extractFeatures(sentence, type)) {
+                int oldCnt = counts.getOrDefault(feat, 0);
+                int newCnt = oldCnt + 1;
+                counts.put(feat, newCnt);
+                freqTracker.update(oldCnt, newCnt);
 
-                            if (oldCnt == 1) {
-                                count1--;
-                            } else if (oldCnt >= 2 && oldCnt <= 4) {
-                                count2to4--;
-                            } else if (oldCnt >= 5) {
-                                count5plus--;
-                            }
-
-                            if (newCnt == 1) {
-                                count1++;
-                            } else if (newCnt <= 4) {
-                                count2to4++;
-                            } else {
-                                count5plus++;
-                            }
-                            totalOccurrences++;
-                        }
-                        start = j + 1;
-                    }
+                if (oldCnt == 1) {
+                    count1--;
+                } else if (oldCnt >= 2 && oldCnt <= 4) {
+                    count2to4--;
+                } else if (oldCnt >= 5) {
+                    count5plus--;
                 }
+
+                if (newCnt == 1) {
+                    count1++;
+                } else if (newCnt <= 4) {
+                    count2to4++;
+                } else {
+                    count5plus++;
+                }
+                totalOccurrences++;
             }
 
             int uniqueTotal = count1 + count2to4 + count5plus;
@@ -497,20 +487,6 @@ public class CorpusChart {
         }
         indices.add(n - 1);
         return indices;
-    }
-
-    private static String extractFeatureString(SentenceData sentence, FeatureType type) {
-        if (sentence == null) {
-            return null;
-        }
-        return switch (type) {
-            case DIGRAPH -> sentence.digraph();
-            case TRIGRAPH -> sentence.trigraph();
-            case DIPHONE -> sentence.diphone();
-            case TRIPHONE -> sentence.triphone();
-            case PHONETIC_RULE -> sentence.phoneticRule();
-            default -> null;
-        };
     }
 
     private static final class FrequencyTracker {

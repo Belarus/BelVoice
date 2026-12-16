@@ -18,8 +18,8 @@ class DiphonesMatrixTest {
     void writesCorpusMatricesWithoutDictionary(@TempDir Path tempDir) throws Exception {
         Path corpusFile = tempDir.resolve("corpus.tsv");
         SentenceData.writeTsv(corpusFile, List.of(
-                new SentenceData("g1", "бам", "b a m", null, null, "ba;am", null, null),
-                new SentenceData("g1", "ба ба", "b a b a", null, null, "ba;a b;ba", null, null)
+                new SentenceData("g1", "бам", "bam", null),
+                new SentenceData("g1", "ба ба", "ba ba", null)
         ));
 
         DiphonesMatrix.main(new String[]{corpusFile.toString()});
@@ -41,15 +41,15 @@ class DiphonesMatrixTest {
     void writesNegativeDictionaryCountsForMissingDiphones(@TempDir Path tempDir) throws Exception {
         Path corpusFile = tempDir.resolve("corpus.tsv");
         SentenceData.writeTsv(corpusFile, List.of(
-                new SentenceData("g1", "бам", "b a m", null, null, "ba;am;a b", null, null),
-                new SentenceData("g1", "ба", "b a", null, null, "ba", null, null)
+                new SentenceData("g1", "бам", "bam", null),
+                new SentenceData("g1", "а ба", "a ba", null)
         ));
 
         Path dictFile = tempDir.resolve("dictionary.tsv");
         SentenceData.writeTsv(dictFile, List.of(
-                new SentenceData(null, "ба", "b a", null, null, "ba", null, null),
-                new SentenceData(null, "мама", "m a m a", null, null, "ma;am;ma", null, null),
-                new SentenceData("g1", "ба ба", "b a b a", null, null, "ba;a b;ba;b a", null, null)
+                new SentenceData(null, "ба", "ba", null),
+                new SentenceData(null, "мама", "mama", null),
+                new SentenceData("g1", "б а ба", "b a ba", null)
         ));
 
         DiphonesMatrix.main(new String[]{corpusFile.toString(), dictFile.toString()});

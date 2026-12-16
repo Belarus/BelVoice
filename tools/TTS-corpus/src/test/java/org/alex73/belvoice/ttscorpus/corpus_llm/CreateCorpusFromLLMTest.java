@@ -153,15 +153,15 @@ class CreateCorpusFromLLMTest {
     void selectTargetsPicksRandomWordsAndGroupsForMissingDiphones(@TempDir Path dir) throws IOException {
         Path dictFile = dir.resolve("dictionary.tsv");
         String dictContent = SentenceData.TSV_HEADER + "\n"
-                + "\tрака\u0301\t\t\t\ta-b\t\t\n"
-                + "\tмака\u0301\t\t\t\ta-b\t\t\n"
-                + "\tлака\u0301\t\t\t\ta-b\t\t\n"
-                + "\tкава\u0301\t\t\t\ta-b\t\t\n"
-                + "\tсова\u0301\t\t\t\ta-b\t\t\n"
-                + "о\u0301ждж і\tдо\u0301ждж ідзе\u0301\t\t\t\tb ʋʲ\t\t\n"
-                + "а\u0301ждж і\tстра\u0301ждж ідзе\u0301\t\t\t\tb ʋʲ\t\t\n"
-                + "у\u0301ждж і\tму\u0301ждж ідзе\u0301\t\t\t\tb ʋʲ\t\t\n"
-                + "\tпо\u0301ле\t\t\t\tab\t\t\n";
+                + "\tрака\u0301\tam\t\n"
+                + "\tмака\u0301\tam\t\n"
+                + "\tлака\u0301\tam\t\n"
+                + "\tкава\u0301\tam\t\n"
+                + "\tсова\u0301\tam\t\n"
+                + "о\u0301ждж і\tдо\u0301ждж ідзе\u0301\tb ʋʲ\t\n"
+                + "а\u0301ждж і\tстра\u0301ждж ідзе\u0301\tb ʋʲ\t\n"
+                + "у\u0301ждж і\tму\u0301ждж ідзе\u0301\tb ʋʲ\t\n"
+                + "\tпо\u0301ле\tˈab\t\n";
         Files.writeString(dictFile, dictContent, StandardCharsets.UTF_8);
 
         Path outputFile = dir.resolve("corpus.tsv");
@@ -207,8 +207,8 @@ class CreateCorpusFromLLMTest {
     void generateCorpusRejectsSentencesWithoutTargetsAndAppendsAccepted(@TempDir Path dir) throws Exception {
         Path dictFile = dir.resolve("dictionary.tsv");
         String dictContent = SentenceData.TSV_HEADER + "\n"
-                + "\tрака\u0301\t\t\t\ta-b\t\t\n"
-                + "о\u0301ждж і\tдо\u0301ждж ідзе\u0301\t\t\t\tb ʋʲ\t\t\n";
+                + "\tрака\u0301\tam\t\n"
+                + "о\u0301ждж і\tдо\u0301ждж ідзе\u0301\tb ʋʲ\t\n";
         Files.writeString(dictFile, dictContent, StandardCharsets.UTF_8);
 
         Path outputFile = dir.resolve("corpus.tsv");
@@ -282,9 +282,9 @@ class CreateCorpusFromLLMTest {
     void generateCorpusSelectsBestVariantViaRestAndAppendsToOutput(@TempDir Path dir) throws Exception {
         Path dictFile = dir.resolve("dictionary.tsv");
         String dictContent = SentenceData.TSV_HEADER + "\n"
-                + "\tрака\u0301\t\t\t\ta-b;b-c\ta-b-c\t\n"
-                + "\tдо\u0301ждж\t\t\t\td-e;e-f\td-e-f\t\n"
-                + "о\u0301ждж і\tдо\u0301ждж ідзе\u0301\t\t\t\tf ɡ\tf ɡ h\t\n";
+                + "\tрака\u0301\tama\t\n"
+                + "\tдо\u0301ждж\tʋɣa\t\n"
+                + "о\u0301ждж і\tдо\u0301ждж ідзе\u0301\tʋ ɣa\t\n";
         Files.writeString(dictFile, dictContent, StandardCharsets.UTF_8);
 
         Path outputFile = dir.resolve("corpus.tsv");

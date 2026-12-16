@@ -1,11 +1,20 @@
 package org.alex73.belvoice.ttscorpus.g2p;
 
+import org.alex73.belvoice.ttscorpus.model.FeatureType;
+import org.alex73.belvoice.ttscorpus.model.G2PResult;
+import org.alex73.belvoice.ttscorpus.model.SentenceData;
 import org.alex73.belvoice.ttscorpus.tokens.TokenStr;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class FeatureExtractorTest {
@@ -42,5 +51,60 @@ public class FeatureExtractorTest {
 
         List<String> five = FeatureExtractor.windows(tokens, 5);
         assertTrue(five.isEmpty());
+    }
+
+    @Test
+    void tsvDoesNotStoreNgramsAndRecreatesThemOnRead(@TempDir Path tempDir) throws Exception {
+        SentenceData original = new SentenceData("аб вг");
+        original.setGroup("grp");
+        FeatureExtractor.fillFeatures(original, new G2PResult("аб вг", "ˈab ʋʲɣː", List.of("R1", "R2")));
+
+        Path tsv = tempDir.resolve("test.tsv");
+        SentenceData.writeTsv(tsv, List.of(original));
+
+        List<String> lines = Files.readAllLines(tsv, StandardCharsets.UTF_8);
+        assertEquals(2, lines.size());
+        assertEquals("GROUP\tTEXT\tTRANSCRIPTION\tPHONETIC_RULES", lines.get(0));
+        assertEquals("grp\tаб вг\tˈab ʋʲɣː\tR1;R2", lines.get(1));
+
+        List<SentenceData> loaded = SentenceData.readTsv(tsv);
+        assertEquals(1, loaded.size());
+        SentenceData row = loaded.get(0);
+        assertEquals("grp", row.group());
+        assertEquals("аб вг", row.text());
+        assertEquals("ˈab ʋʲɣː", row.transcription());
+        assertEquals(List.of("аб", "б в", "вг"), FeatureExtractor.extractFeatures(row, FeatureType.DIGRAPH));
+        assertEquals(List.of("аб в", "б вг"), FeatureExtractor.extractFeatures(row, FeatureType.TRIGRAPH));
+        assertEquals(List.of("ˈab", "b ʋʲ", "ʋʲɣː"), FeatureExtractor.extractFeatures(row, FeatureType.DIPHONE));
+        assertEquals(List.of("ˈab ʋʲ", "b ʋʲɣː"), FeatureExtractor.extractFeatures(row, FeatureType.TRIPHONE));
+        assertEquals("R1;R2", row.phoneticRule());
+
+        // Also verify legacy 8-column TSV files ignore stored n-grams and compute them from TEXT and TRANSCRIPTION
+        Path legacyTsv = tempDir.resolve("legacy.tsv");
+        Files.writeString(legacyTsv,
+                "GROUP\tTEXT\tTRANSCRIPTION\tDIGRAPHS\tTRIGRAPHS\tDIPHONES\tTRIPHONES\tPHONETIC_RULES\n"
+                        + "grp\tаб вг\tˈab ʋʲɣː\tstale\tstale\tstale\tstale\tR1\n",
+                StandardCharsets.UTF_8);
+        SentenceData.TsvColumns cols = SentenceData.readTsvHeader(legacyTsv);
+        List<Long> offsets = new java.util.ArrayList<>();
+        SentenceData.readTsv(legacyTsv, false, (offset, data) -> {
+            offsets.add(offset);
+            assertEquals(List.of("аб", "б в", "вг"), FeatureExtractor.extractFeatures(data, FeatureType.DIGRAPH));
+            assertEquals(List.of("аб в", "б вг"), FeatureExtractor.extractFeatures(data, FeatureType.TRIGRAPH));
+            assertEquals(List.of("ˈab", "b ʋʲ", "ʋʲɣː"), FeatureExtractor.extractFeatures(data, FeatureType.DIPHONE));
+            assertEquals(List.of("ˈab ʋʲ", "b ʋʲɣː"), FeatureExtractor.extractFeatures(data, FeatureType.TRIPHONE));
+            assertEquals("R1", data.phoneticRule());
+        });
+        assertEquals(1, offsets.size());
+        try (RandomAccessFile raf = new RandomAccessFile(legacyTsv.toFile(), "r")) {
+            SentenceData atOffset = SentenceData.readTsvLineAt(raf, cols, offsets.get(0));
+            assertEquals(List.of("ˈab", "b ʋʲ", "ʋʲɣː"), FeatureExtractor.extractDiphones(atOffset.transcription()));
+            assertEquals("R1", atOffset.phoneticRule());
+        }
+
+        SentenceData empty = new SentenceData("а");
+        FeatureExtractor.fillFeatures(empty, new G2PResult("а", "", List.of()));
+        assertTrue(FeatureExtractor.extractFeatureCounts(empty).isEmpty());
+        assertNull(empty.phoneticRule());
     }
 }

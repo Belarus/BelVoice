@@ -16,29 +16,21 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 public class SentenceData {
-    public static final String TSV_HEADER = "GROUP\tTEXT\tTRANSCRIPTION\tDIGRAPHS\tTRIGRAPHS\tDIPHONES\tTRIPHONES\tPHONETIC_RULES";
+    public static final String TSV_HEADER = "GROUP\tTEXT\tTRANSCRIPTION\tPHONETIC_RULES";
 
     private String group;
     private final String text;
     private String transcription;
-    private String digraphs;
-    private String trigraphs;
-    private String diphones;
-    private String triphones;
     private String phoneticRules;
 
     public SentenceData(String text) {
         this.text = text;
     }
 
-    public SentenceData(String group, String text, String transcription, String digraphs, String trigraphs, String diphones, String triphones, String phoneticRules) {
+    public SentenceData(String group, String text, String transcription, String phoneticRules) {
         this.group = group;
         this.text = text;
         this.transcription = transcription;
-        this.digraphs = digraphs;
-        this.trigraphs = trigraphs;
-        this.diphones = diphones;
-        this.triphones = triphones;
         this.phoneticRules = phoneticRules;
     }
 
@@ -62,38 +54,6 @@ public class SentenceData {
         this.transcription = transcription;
     }
 
-    public String digraph() {
-        return digraphs;
-    }
-
-    public void setDigraphs(String digraphs) {
-        this.digraphs = digraphs;
-    }
-
-    public String trigraph() {
-        return trigraphs;
-    }
-
-    public void setTrigraphs(String trigraphs) {
-        this.trigraphs = trigraphs;
-    }
-
-    public String diphone() {
-        return diphones;
-    }
-
-    public void setDiphones(String diphones) {
-        this.diphones = diphones;
-    }
-
-    public String triphone() {
-        return triphones;
-    }
-
-    public void setTriphones(String triphones) {
-        this.triphones = triphones;
-    }
-
     public String phoneticRule() {
         return phoneticRules;
     }
@@ -109,16 +69,12 @@ public class SentenceData {
         return Objects.equals(group, wordData.group)
                 && Objects.equals(text, wordData.text)
                 && Objects.equals(transcription, wordData.transcription)
-                && Objects.equals(digraphs, wordData.digraphs)
-                && Objects.equals(trigraphs, wordData.trigraphs)
-                && Objects.equals(diphones, wordData.diphones)
-                && Objects.equals(triphones, wordData.triphones)
                 && Objects.equals(phoneticRules, wordData.phoneticRules);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(group, text, transcription, digraphs, trigraphs, diphones, triphones, phoneticRules);
+        return Objects.hash(group, text, transcription, phoneticRules);
     }
 
     @Override
@@ -127,10 +83,6 @@ public class SentenceData {
                 "group=" + group + ", " +
                 "words=" + text + ", " +
                 "transcription=" + transcription + ", " +
-                "digraph=" + digraphs + ", " +
-                "trigraph=" + trigraphs + ", " +
-                "diphone=" + diphones + ", " +
-                "triphone=" + triphones + ", " +
                 "phoneticRule=" + phoneticRules + ']';
     }
 
@@ -139,10 +91,6 @@ public class SentenceData {
                 nonNull(group),
                 nonNull(text),
                 nonNull(transcription),
-                nonNull(digraphs),
-                nonNull(trigraphs),
-                nonNull(diphones),
-                nonNull(triphones),
                 nonNull(phoneticRules));
     }
 
@@ -206,12 +154,10 @@ public class SentenceData {
             if (cols.maxCol < 0) {
                 return;
             }
-            (parallel ? reader.lines().parallel() : reader.lines()).map(line -> {
-                if (line.isEmpty()) {
-                    return null;
-                }
-                return parseTsvLine(line, cols);
-            }).forEach(consumer);
+            (parallel ? reader.lines().parallel() : reader.lines())
+                    .filter(line -> !line.isEmpty())
+                    .map(line -> parseTsvLine(line, cols))
+                    .forEach(consumer);
         }
     }
 
@@ -331,15 +277,11 @@ public class SentenceData {
                 col(parts, cols.groupIdx),
                 col(parts, cols.wordsIdx),
                 col(parts, cols.transcriptionIdx),
-                col(parts, cols.digraphIdx),
-                col(parts, cols.trigraphIdx),
-                col(parts, cols.diphoneIdx),
-                col(parts, cols.triphoneIdx),
                 col(parts, cols.ruleIdx));
     }
 
     private static String col(String[] parts, int idx) {
-        return !parts[idx].isEmpty() ? parts[idx] : null;
+        return idx >= 0 && idx < parts.length && !parts[idx].isEmpty() ? parts[idx] : null;
     }
 
     private static String nonNull(String value) {
@@ -350,26 +292,15 @@ public class SentenceData {
         final int groupIdx;
         final int wordsIdx;
         final int transcriptionIdx;
-        final int digraphIdx;
-        final int trigraphIdx;
-        final int diphoneIdx;
-        final int triphoneIdx;
         final int ruleIdx;
         final int maxCol;
 
-        private TsvColumns(int groupIdx, int wordsIdx, int transcriptionIdx, int digraphIdx,
-                           int trigraphIdx, int diphoneIdx, int triphoneIdx, int ruleIdx) {
+        private TsvColumns(int groupIdx, int wordsIdx, int transcriptionIdx, int ruleIdx) {
             this.groupIdx = groupIdx;
             this.wordsIdx = wordsIdx;
             this.transcriptionIdx = transcriptionIdx;
-            this.digraphIdx = digraphIdx;
-            this.trigraphIdx = trigraphIdx;
-            this.diphoneIdx = diphoneIdx;
-            this.triphoneIdx = triphoneIdx;
             this.ruleIdx = ruleIdx;
-            this.maxCol = Math.max(groupIdx, Math.max(wordsIdx, Math.max(transcriptionIdx,
-                    Math.max(digraphIdx, Math.max(trigraphIdx,
-                            Math.max(diphoneIdx, Math.max(triphoneIdx, ruleIdx)))))));
+            this.maxCol = Math.max(groupIdx, Math.max(wordsIdx, Math.max(transcriptionIdx, ruleIdx)));
         }
 
         static TsvColumns parse(String headerLine) {
@@ -377,10 +308,6 @@ public class SentenceData {
             int groupIdx = -1;
             int wordsIdx = -1;
             int transcriptionIdx = -1;
-            int digraphIdx = -1;
-            int trigraphIdx = -1;
-            int diphoneIdx = -1;
-            int triphoneIdx = -1;
             int ruleIdx = -1;
 
             for (int i = 0; i < headers.length; i++) {
@@ -391,20 +318,11 @@ public class SentenceData {
                     wordsIdx = i;
                 } else if ("TRANSCRIPTION".equalsIgnoreCase(h)) {
                     transcriptionIdx = i;
-                } else if ("DIGRAPHS".equalsIgnoreCase(h)) {
-                    digraphIdx = i;
-                } else if ("TRIGRAPHS".equalsIgnoreCase(h)) {
-                    trigraphIdx = i;
-                } else if ("DIPHONES".equalsIgnoreCase(h)) {
-                    diphoneIdx = i;
-                } else if ("TRIPHONES".equalsIgnoreCase(h)) {
-                    triphoneIdx = i;
                 } else if ("PHONETIC_RULES".equalsIgnoreCase(h)) {
                     ruleIdx = i;
                 }
             }
-            return new TsvColumns(groupIdx, wordsIdx, transcriptionIdx, digraphIdx,
-                    trigraphIdx, diphoneIdx, triphoneIdx, ruleIdx);
+            return new TsvColumns(groupIdx, wordsIdx, transcriptionIdx, ruleIdx);
         }
     }
 }

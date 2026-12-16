@@ -44,10 +44,10 @@ class DictionaryTest {
         G2PResult r = new G2PResult("", "ˈab ʋʲɣː", List.of("R: x"));
         SentenceData data = new SentenceData("аб вг");
         FeatureExtractor.fillFeatures(data, r);
-        assertEquals("аб;б в;вг", data.digraph());
-        assertEquals("аб в;б вг", data.trigraph());
-        assertEquals("ˈab;b ʋʲ;ʋʲɣː", data.diphone());
-        assertEquals("ˈab ʋʲ;b ʋʲɣː", data.triphone());
+        assertEquals(List.of("аб", "б в", "вг"), FeatureExtractor.extractFeatures(data, FeatureType.DIGRAPH));
+        assertEquals(List.of("аб в", "б вг"), FeatureExtractor.extractFeatures(data, FeatureType.TRIGRAPH));
+        assertEquals(List.of("ˈab", "b ʋʲ", "ʋʲɣː"), FeatureExtractor.extractFeatures(data, FeatureType.DIPHONE));
+        assertEquals(List.of("ˈab ʋʲ", "b ʋʲɣː"), FeatureExtractor.extractFeatures(data, FeatureType.TRIPHONE));
         assertEquals("R: x", data.phoneticRule());
     }
 

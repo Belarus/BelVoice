@@ -1,5 +1,6 @@
 package org.alex73.belvoice.ttscorpus.statistics;
 
+import org.alex73.belvoice.ttscorpus.g2p.FeatureExtractor;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
 import org.alex73.belvoice.ttscorpus.tokens.TokenStr;
 
@@ -27,24 +28,15 @@ public final class DiphonesMatrix {
     }
 
     public void collect(SentenceData data) {
-        if (data == null || data.diphone() == null || data.diphone().isEmpty()) {
+        if (data == null || data.transcription() == null || data.transcription().isEmpty()) {
             return;
         }
-        String diphones = data.diphone();
-        int len = diphones.length();
-        int start = 0;
-        for (int i = 0; i <= len; i++) {
-            if (i == len || diphones.charAt(i) == ';') {
-                if (i > start) {
-                    String diphone = diphones.substring(start, i);
-                    AtomicLong counter = counts.get(diphone);
-                    if (counter == null) {
-                        counter = counts.computeIfAbsent(diphone, k -> new AtomicLong());
-                    }
-                    counter.incrementAndGet();
-                }
-                start = i + 1;
+        for (String diphone : FeatureExtractor.extractDiphones(data.transcription())) {
+            AtomicLong counter = counts.get(diphone);
+            if (counter == null) {
+                counter = counts.computeIfAbsent(diphone, k -> new AtomicLong());
             }
+            counter.incrementAndGet();
         }
     }
 

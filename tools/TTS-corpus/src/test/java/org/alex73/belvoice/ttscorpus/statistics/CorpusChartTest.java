@@ -22,9 +22,9 @@ class CorpusChartTest {
     @Test
     void buildsStackedReliabilityAndSavesSeparateFiles(@TempDir Path tempDir) throws Exception {
         List<SentenceData> rows = List.of(
-                new SentenceData("g1", "мама", "m a m a", null, null, "ma;am;ma", "mam;ama", "r1"),
-                new SentenceData("g1", "мама мыла", "m a m a m y l a", null, null, "ma;am;ma;my;yl;la", "mam;ama", "r1;r2"),
-                new SentenceData("g1", "мама", "m a m a", null, null, "ma;am;ma", "mam;ama", null)
+                new SentenceData("g1", "мама", "mama", "r1"),
+                new SentenceData("g1", "мама іла", "mama iɫa", "r1;r2"),
+                new SentenceData("g1", "мама", "mama", null)
         );
         Path tsv = tempDir.resolve("corpus.tsv");
         SentenceData.writeTsv(tsv, rows);
@@ -100,7 +100,7 @@ class CorpusChartTest {
     @Test
     void savesIntoExistingDirectoryAndHandlesZeroRules(@TempDir Path tempDir) throws Exception {
         List<SentenceData> rows = List.of(
-                new SentenceData("g1", "ма", "m a", null, null, "ma", null, null)
+                new SentenceData("g1", "ма", "ma", null)
         );
         Path tsv = tempDir.resolve("corpus.tsv");
         SentenceData.writeTsv(tsv, rows);

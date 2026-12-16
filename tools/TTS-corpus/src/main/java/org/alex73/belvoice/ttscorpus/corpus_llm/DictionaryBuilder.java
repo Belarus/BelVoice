@@ -2,6 +2,7 @@ package org.alex73.belvoice.ttscorpus.corpus_llm;
 
 import org.alex73.belvoice.ttscorpus.g2p.FeatureExtractor;
 import org.alex73.belvoice.ttscorpus.g2p.G2PDirect;
+import org.alex73.belvoice.ttscorpus.model.Feature;
 import org.alex73.belvoice.ttscorpus.model.G2PResult;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
 import org.alex73.belvoice.ttscorpus.statistics.DiphonesMatrix;
@@ -138,33 +139,16 @@ public class DictionaryBuilder {
     }
 
     private void collectStat(SentenceData data) {
-        if (data.digraph() != null && !data.digraph().isEmpty()) {
-            for (String d : data.digraph().split(";")) {
-                if (!d.isEmpty()) {
-                    uniqueDigraphs.add(d);
-                }
-            }
-        }
-        if (data.trigraph() != null && !data.trigraph().isEmpty()) {
-            for (String t : data.trigraph().split(";")) {
-                if (!t.isEmpty()) {
-                    uniqueTrigraphs.add(t);
-                }
-            }
-        }
-        if (data.diphone() != null && !data.diphone().isEmpty()) {
-            String[] diphones = data.diphone().split(";");
+        if (data.transcription() != null && !data.transcription().isEmpty()) {
             diphonesMatrix.collect(data);
-            for (String d : diphones) {
-                if (!d.isEmpty()) {
-                    uniqueDiphones.add(d);
-                }
-            }
         }
-        if (data.triphone() != null && !data.triphone().isEmpty()) {
-            for (String t : data.triphone().split(";")) {
-                if (!t.isEmpty()) {
-                    uniqueTriphones.add(t);
+        for (Feature f : FeatureExtractor.extractFeatureCounts(data).keySet()) {
+            switch (f.type()) {
+                case DIGRAPH -> uniqueDigraphs.add(f.value());
+                case TRIGRAPH -> uniqueTrigraphs.add(f.value());
+                case DIPHONE -> uniqueDiphones.add(f.value());
+                case TRIPHONE -> uniqueTriphones.add(f.value());
+                default -> {
                 }
             }
         }

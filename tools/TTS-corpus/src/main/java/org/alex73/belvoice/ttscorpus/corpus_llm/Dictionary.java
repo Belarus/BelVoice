@@ -1,5 +1,6 @@
 package org.alex73.belvoice.ttscorpus.corpus_llm;
 
+import org.alex73.belvoice.ttscorpus.g2p.FeatureExtractor;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
 
 import java.io.IOException;
@@ -30,8 +31,8 @@ public class Dictionary {
 
     private static void indexDiphones(SentenceData data, Map<String, Set<String>> wordSets,
                                       Map<String, Set<String>> groupSets) {
-        String diphones = data.diphone();
-        if (diphones == null || diphones.isEmpty()) {
+        List<String> diphones = FeatureExtractor.extractDiphones(data.transcription());
+        if (diphones.isEmpty()) {
             return;
         }
         boolean hasGroup = data.group() != null && !data.group().isEmpty();
@@ -39,21 +40,14 @@ public class Dictionary {
         String word = isSingleWord ? data.text().intern() : null;
         String group = hasGroup ? data.group().intern() : null;
 
-        int len = diphones.length();
-        int start = 0;
-        for (int i = 0; i <= len; i++) {
-            if (i == len || diphones.charAt(i) == ';') {
-                if (i > start) {
-                    String val = diphones.substring(start, i).intern();
-                    if (val.indexOf(' ') >= 0) {
-                        if (group != null) {
-                            groupSets.computeIfAbsent(val, k -> ConcurrentHashMap.newKeySet()).add(group);
-                        }
-                    } else if (word != null) {
-                        wordSets.computeIfAbsent(val, k -> ConcurrentHashMap.newKeySet()).add(word);
-                    }
+        for (String diphone : diphones) {
+            String val = diphone.intern();
+            if (val.indexOf(' ') >= 0) {
+                if (group != null) {
+                    groupSets.computeIfAbsent(val, k -> ConcurrentHashMap.newKeySet()).add(group);
                 }
-                start = i + 1;
+            } else if (word != null) {
+                wordSets.computeIfAbsent(val, k -> ConcurrentHashMap.newKeySet()).add(word);
             }
         }
     }
