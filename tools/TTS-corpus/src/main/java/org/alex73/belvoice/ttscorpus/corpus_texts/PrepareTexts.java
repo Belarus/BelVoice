@@ -92,7 +92,7 @@ public class PrepareTexts {
                     ? result.normalizedText()
                     : line;
             SentenceData data = new SentenceData(normalizedText);
-            FeatureExtractor.fillFeatures(data, result);
+            FeatureExtractor.importFeaturesFromG2PResult(data, result);
             return data;
         } catch (Exception e) {
             synchronized (errors) {

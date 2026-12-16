@@ -89,36 +89,35 @@ public class CreateCorpusFromLLM {
     private final Path outputFile;
     private final G2PBelVoiceClient g2p;
     private final LLMClient llm;
-    private final Map<FeatureType, Double> featureWeights;
+    private final CorpusScoring scoring;
     private final int diphonesPerPrompt;
     private final int variantsPerStep;
     private final int maxConsecutiveEmptySteps;
     private final Random random;
 
-    private final CreateCorpusFromTexts wordCounter = new CreateCorpusFromTexts();
+    private final CreateCorpusFromTexts wordCounter;
     private final List<SentenceData> corpusRows = new ArrayList<>();
     private final List<Candidate> corpusCandidates = new ArrayList<>();
     private final Set<String> seenTexts = new HashSet<>();
-    private final Map<Feature, Integer> corpusFeatureCounts = new HashMap<>();
+    private int[] corpusFeatureCounts = new int[0];
     private boolean outputFileHasHeader = false;
 
     public CreateCorpusFromLLM(Path dictionaryFile, Path outputFile, G2PBelVoiceClient g2p, LLMClient llm)
             throws IOException {
         this(new Dictionary(Objects.requireNonNull(dictionaryFile, "dictionaryFile")),
                 outputFile, g2p, llm,
-                CorpusScoring.DEFAULT_FEATURE_WEIGHTS,
                 DEFAULT_DIPHONES_PER_PROMPT, DEFAULT_VARIANTS_PER_STEP, DEFAULT_MAX_CONSECUTIVE_EMPTY_STEPS, new Random());
     }
 
     public CreateCorpusFromLLM(Dictionary dictionary, Path outputFile, G2PBelVoiceClient g2p, LLMClient llm,
-                               Map<FeatureType, Double> featureWeights,
                                int diphonesPerPrompt, int variantsPerStep, int maxConsecutiveEmptySteps, Random random) {
         this.dictionary = Objects.requireNonNull(dictionary, "dictionary");
         this.outputFile = Objects.requireNonNull(outputFile, "outputFile");
         this.g2p = Objects.requireNonNull(g2p, "g2p");
         this.llm = Objects.requireNonNull(llm, "llm");
 
-        this.featureWeights = CorpusScoring.normalizeWeights(featureWeights);
+        this.scoring = new CorpusScoring();
+        this.wordCounter = new CreateCorpusFromTexts(this.scoring);
         this.diphonesPerPrompt = Math.max(1, diphonesPerPrompt);
         this.variantsPerStep = Math.max(1, variantsPerStep);
         this.maxConsecutiveEmptySteps = Math.max(1, maxConsecutiveEmptySteps);
@@ -148,18 +147,16 @@ public class CreateCorpusFromLLM {
                 .map(wordCounter::createCandidate)
                 .toList());
 
-        corpusFeatureCounts.clear();
+        corpusFeatureCounts = new int[scoring.getFeatureRegistry().size()];
         for (SentenceData row : corpusRows) {
-            for (Map.Entry<Feature, Integer> entry : FeatureExtractor.extractFeatureCounts(row).entrySet()) {
-                corpusFeatureCounts.merge(entry.getKey(), entry.getValue(), Integer::sum);
-            }
+            corpusFeatureCounts = scoring.addSentenceFeatures(corpusFeatureCounts, row);
         }
 
         String fileName = outputFile.getFileName() != null ? outputFile.getFileName().toString() : "";
         CorpusStatistics.printCorpusStats("пачатак, з " + fileName,
                 corpusRows,
                 corpusCandidates.stream().mapToInt(Candidate::wordsCount).toArray(),
-                corpusFeatureCounts);
+                scoring.buildFeatureCountsMap(corpusFeatureCounts));
     }
 
     public void generateCorpus(int maxWords) throws Exception {
@@ -213,7 +210,7 @@ public class CreateCorpusFromLLM {
                 if (!seenTexts.add(row.text())) {
                     continue;
                 }
-                double sentenceScore = calculateSentenceScore(c, corpusFeatureCounts);
+                double sentenceScore = scoring.calculateScore(c.featureIds(), c.wordsCount(), corpusFeatureCounts);
                 if (sentenceScore <= 0.0) {
                     continue;
                 }
@@ -226,9 +223,7 @@ public class CreateCorpusFromLLM {
                 corpusCandidates.add(c);
                 currentWords += c.wordsCount();
                 addedInStep++;
-                for (Map.Entry<Feature, Integer> entry : FeatureExtractor.extractFeatureCounts(row).entrySet()) {
-                    corpusFeatureCounts.merge(entry.getKey(), entry.getValue(), Integer::sum);
-                }
+                corpusFeatureCounts = scoring.addSentenceFeatures(corpusFeatureCounts, row);
             }
 
             if (addedInStep > 0) {
@@ -244,7 +239,7 @@ public class CreateCorpusFromLLM {
         CorpusStatistics.printCorpusStats("канец працы",
                 corpusRows,
                 corpusCandidates.stream().mapToInt(Candidate::wordsCount).toArray(),
-                corpusFeatureCounts);
+                scoring.buildFeatureCountsMap(corpusFeatureCounts));
         int addedTotal = corpusCandidates.size() - initialCount;
         System.out.println("Адабрана і запісана новых сказаў у " + outputFile + ": " + addedTotal);
         if (addedTotal > 0) {
@@ -263,8 +258,7 @@ public class CreateCorpusFromLLM {
         for (Map.Entry<String, List<String>> entry : dictionary.diphoneWords.entrySet()) {
             if (!entry.getValue().isEmpty()) {
                 String diphone = entry.getKey();
-                double weight = CorpusScoring.calculateFeatureWeight(
-                        new Feature(FeatureType.DIPHONE, diphone), corpusFeatureCounts, featureWeights);
+                double weight = scoring.calculateFeatureWeight(new Feature(FeatureType.DIPHONE, diphone), corpusFeatureCounts);
                 if (weight > 0.0) {
                     needed.add(new NeededDiphone(diphone, false, weight));
                 }
@@ -273,8 +267,7 @@ public class CreateCorpusFromLLM {
         for (Map.Entry<String, List<String>> entry : dictionary.diphoneGroups.entrySet()) {
             if (!entry.getValue().isEmpty()) {
                 String diphone = entry.getKey();
-                double weight = CorpusScoring.calculateFeatureWeight(
-                        new Feature(FeatureType.DIPHONE, diphone), corpusFeatureCounts, featureWeights);
+                double weight = scoring.calculateFeatureWeight(new Feature(FeatureType.DIPHONE, diphone), corpusFeatureCounts);
                 if (weight > 0.0) {
                     needed.add(new NeededDiphone(diphone, true, weight));
                 }
@@ -456,7 +449,7 @@ public class CreateCorpusFromLLM {
     }
 
     private EvaluatedVariant evaluateVariant(List<String> sentences) {
-        Map<Feature, Integer> simCounts = new HashMap<>(corpusFeatureCounts);
+        int[] simCounts = Arrays.copyOf(corpusFeatureCounts, corpusFeatureCounts.length);
         Set<String> localSeen = new HashSet<>(seenTexts);
         List<Candidate> accepted = new ArrayList<>();
         List<SentenceData> acceptedRows = new ArrayList<>();
@@ -474,13 +467,13 @@ public class CreateCorpusFromLLM {
                 }
                 SentenceData data = new SentenceData(normalizedText);
                 data.setGroup(LLM_GROUP);
-                FeatureExtractor.fillFeatures(data, result);
+                FeatureExtractor.importFeaturesFromG2PResult(data, result);
 
                 Candidate candidate = wordCounter.createCandidate(data);
                 if (candidate.wordsCount() <= 0) {
                     continue;
                 }
-                double marginalGain = calculateMarginalGain(candidate, simCounts);
+                double marginalGain = scoring.calculateTotalWeight(candidate.featureIds(), simCounts);
                 if (marginalGain <= 0.0) {
                     continue;
                 }
@@ -488,9 +481,7 @@ public class CreateCorpusFromLLM {
                 acceptedRows.add(data);
                 totalGain += marginalGain;
                 totalWords += candidate.wordsCount();
-                for (Map.Entry<Feature, Integer> entry : FeatureExtractor.extractFeatureCounts(data).entrySet()) {
-                    simCounts.merge(entry.getKey(), entry.getValue(), Integer::sum);
-                }
+                simCounts = scoring.addSentenceFeatures(simCounts, data);
             } catch (Exception e) {
                 System.err.println("Памылка G2P для сказа '" + sentence + "': " + e.getMessage());
             }
@@ -500,14 +491,6 @@ public class CreateCorpusFromLLM {
             return null;
         }
         return new EvaluatedVariant(accepted, acceptedRows, totalGain, totalGain / totalWords);
-    }
-
-    private double calculateMarginalGain(Candidate candidate, Map<Feature, Integer> counts) {
-        return CorpusScoring.calculateTotalWeight(candidate.featureIds(), counts, wordCounter.getFeatureRegistry(), featureWeights);
-    }
-
-    private double calculateSentenceScore(Candidate candidate, Map<Feature, Integer> counts) {
-        return CorpusScoring.calculateScore(candidate.featureIds(), candidate.wordsCount(), counts, wordCounter.getFeatureRegistry(), featureWeights);
     }
 
     static List<String> parseSentences(String response) {

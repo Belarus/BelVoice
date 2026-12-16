@@ -1,6 +1,5 @@
 package org.alex73.belvoice.ttscorpus.g2p;
 
-import org.alex73.belvoice.ttscorpus.model.FeatureType;
 import org.alex73.belvoice.ttscorpus.model.G2PResult;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
 import org.alex73.belvoice.ttscorpus.tokens.TokenStr;
@@ -40,16 +39,16 @@ public class FeatureExtractorTest {
     @Test
     void windowsWithSpaces() {
         byte[] tokens = TokenStr.str2tokens("ˈab ʋʲɣː");
-        List<String> d = FeatureExtractor.windows(tokens, 2);
+        List<String> d = FeatureExtractor.phonemesWindows(tokens, 2);
         assertEquals(List.of("ˈab", "b ʋʲ", "ʋʲɣː"), d);
 
-        List<String> tr = FeatureExtractor.windows(tokens, 3);
+        List<String> tr = FeatureExtractor.phonemesWindows(tokens, 3);
         assertEquals(List.of("ˈab ʋʲ", "b ʋʲɣː"), tr);
 
-        List<String> four = FeatureExtractor.windows(tokens, 4);
+        List<String> four = FeatureExtractor.phonemesWindows(tokens, 4);
         assertEquals(List.of("ˈab ʋʲɣː"), four);
 
-        List<String> five = FeatureExtractor.windows(tokens, 5);
+        List<String> five = FeatureExtractor.phonemesWindows(tokens, 5);
         assertTrue(five.isEmpty());
     }
 
@@ -57,7 +56,7 @@ public class FeatureExtractorTest {
     void tsvDoesNotStoreNgramsAndRecreatesThemOnRead(@TempDir Path tempDir) throws Exception {
         SentenceData original = new SentenceData("аб вг");
         original.setGroup("grp");
-        FeatureExtractor.fillFeatures(original, new G2PResult("аб вг", "ˈab ʋʲɣː", List.of("R1", "R2")));
+        FeatureExtractor.importFeaturesFromG2PResult(original, new G2PResult("аб вг", "ˈab ʋʲɣː", List.of("R1", "R2")));
 
         Path tsv = tempDir.resolve("test.tsv");
         SentenceData.writeTsv(tsv, List.of(original));
@@ -73,10 +72,11 @@ public class FeatureExtractorTest {
         assertEquals("grp", row.group());
         assertEquals("аб вг", row.text());
         assertEquals("ˈab ʋʲɣː", row.transcription());
-        assertEquals(List.of("аб", "б в", "вг"), FeatureExtractor.extractFeatures(row, FeatureType.DIGRAPH));
-        assertEquals(List.of("аб в", "б вг"), FeatureExtractor.extractFeatures(row, FeatureType.TRIGRAPH));
-        assertEquals(List.of("ˈab", "b ʋʲ", "ʋʲɣː"), FeatureExtractor.extractFeatures(row, FeatureType.DIPHONE));
-        assertEquals(List.of("ˈab ʋʲ", "b ʋʲɣː"), FeatureExtractor.extractFeatures(row, FeatureType.TRIPHONE));
+        assertEquals(List.of("аб", "б в", "вг"), FeatureExtractor.textWindows(row.text(), 2));
+        assertEquals(List.of("аб в", "б вг"), FeatureExtractor.textWindows(row.text(), 3));
+        byte[] rowTokens = TokenStr.str2tokens(row.transcription());
+        assertEquals(List.of("ˈab", "b ʋʲ", "ʋʲɣː"), FeatureExtractor.phonemesWindows(rowTokens, 2));
+        assertEquals(List.of("ˈab ʋʲ", "b ʋʲɣː"), FeatureExtractor.phonemesWindows(rowTokens, 3));
         assertEquals("R1;R2", row.phoneticRule());
 
         // Also verify legacy 8-column TSV files ignore stored n-grams and compute them from TEXT and TRANSCRIPTION
@@ -89,10 +89,11 @@ public class FeatureExtractorTest {
         List<Long> offsets = new java.util.ArrayList<>();
         SentenceData.readTsv(legacyTsv, false, (offset, data) -> {
             offsets.add(offset);
-            assertEquals(List.of("аб", "б в", "вг"), FeatureExtractor.extractFeatures(data, FeatureType.DIGRAPH));
-            assertEquals(List.of("аб в", "б вг"), FeatureExtractor.extractFeatures(data, FeatureType.TRIGRAPH));
-            assertEquals(List.of("ˈab", "b ʋʲ", "ʋʲɣː"), FeatureExtractor.extractFeatures(data, FeatureType.DIPHONE));
-            assertEquals(List.of("ˈab ʋʲ", "b ʋʲɣː"), FeatureExtractor.extractFeatures(data, FeatureType.TRIPHONE));
+            assertEquals(List.of("аб", "б в", "вг"), FeatureExtractor.textWindows(data.text(), 2));
+            assertEquals(List.of("аб в", "б вг"), FeatureExtractor.textWindows(data.text(), 3));
+            byte[] dataTokens = TokenStr.str2tokens(data.transcription());
+            assertEquals(List.of("ˈab", "b ʋʲ", "ʋʲɣː"), FeatureExtractor.phonemesWindows(dataTokens, 2));
+            assertEquals(List.of("ˈab ʋʲ", "b ʋʲɣː"), FeatureExtractor.phonemesWindows(dataTokens, 3));
             assertEquals("R1", data.phoneticRule());
         });
         assertEquals(1, offsets.size());
@@ -103,8 +104,8 @@ public class FeatureExtractorTest {
         }
 
         SentenceData empty = new SentenceData("а");
-        FeatureExtractor.fillFeatures(empty, new G2PResult("а", "", List.of()));
-        assertTrue(FeatureExtractor.extractFeatureCounts(empty).isEmpty());
+        FeatureExtractor.importFeaturesFromG2PResult(empty, new G2PResult("а", "", List.of()));
+        assertTrue(FeatureExtractor.extractFeatures(empty).isEmpty());
         assertNull(empty.phoneticRule());
     }
 }

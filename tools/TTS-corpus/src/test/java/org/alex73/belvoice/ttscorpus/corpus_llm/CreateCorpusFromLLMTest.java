@@ -4,9 +4,9 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.sun.net.httpserver.HttpServer;
-import org.alex73.belvoice.ttscorpus.corpus_texts.CreateCorpusFromTexts;
 import org.alex73.belvoice.ttscorpus.g2p.FeatureExtractor;
 import org.alex73.belvoice.ttscorpus.g2p.G2PBelVoiceClient;
+import org.alex73.belvoice.ttscorpus.model.CorpusScoring;
 import org.alex73.belvoice.ttscorpus.model.FeatureType;
 import org.alex73.belvoice.ttscorpus.model.G2PResult;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
@@ -166,7 +166,7 @@ class CreateCorpusFromLLMTest {
 
         Path outputFile = dir.resolve("corpus.tsv");
         SentenceData existing = new SentenceData("стары сказ");
-        FeatureExtractor.fillFeatures(existing, new G2PResult("ста\u0301ры сказ", "ˈab", List.of()));
+        FeatureExtractor.importFeaturesFromG2PResult(existing, new G2PResult("ста\u0301ры сказ", "ˈab", List.of()));
         SentenceData.writeTsv(outputFile, List.of(existing));
 
         Dictionary dict = new Dictionary(dictFile);
@@ -179,7 +179,6 @@ class CreateCorpusFromLLMTest {
                     outputFile,
                     new MockG2PService(),
                     new LLMClient(),
-                    Map.of(FeatureType.DIPHONE, 100.0),
                     2,
                     1,
                     1,
@@ -254,7 +253,6 @@ class CreateCorpusFromLLMTest {
                     outputFile,
                     g2p,
                     llm,
-                    CreateCorpusFromTexts.DEFAULT_FEATURE_WEIGHTS,
                     15,
                     1,
                     2,
@@ -289,7 +287,7 @@ class CreateCorpusFromLLMTest {
 
         Path outputFile = dir.resolve("corpus.tsv");
         SentenceData existing = new SentenceData("стары сказ");
-        FeatureExtractor.fillFeatures(existing, new G2PResult("ста\u0301ры сказ", "ˈab", List.of()));
+        FeatureExtractor.importFeaturesFromG2PResult(existing, new G2PResult("ста\u0301ры сказ", "ˈab", List.of()));
         SentenceData.writeTsv(outputFile, List.of(existing));
 
         MockG2PService g2p = new MockG2PService();
@@ -335,7 +333,6 @@ class CreateCorpusFromLLMTest {
                     outputFile,
                     g2p,
                     llm,
-                    CreateCorpusFromTexts.DEFAULT_FEATURE_WEIGHTS,
                     15,
                     2,
                     3,

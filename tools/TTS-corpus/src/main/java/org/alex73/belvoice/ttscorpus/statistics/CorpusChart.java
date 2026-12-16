@@ -3,6 +3,8 @@ package org.alex73.belvoice.ttscorpus.statistics;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import org.alex73.belvoice.ttscorpus.g2p.FeatureExtractor;
+import org.alex73.belvoice.ttscorpus.model.CorpusScoring;
+import org.alex73.belvoice.ttscorpus.model.Feature;
 import org.alex73.belvoice.ttscorpus.model.FeatureType;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
 import org.knowm.xchart.*;
@@ -27,8 +29,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 
 /**
- * Чытае корпус з TSV і будуе асобныя area-графікі росту фанетычных метрык
- * (дыфоны, трыфоны, фанетычныя правілы) у разрэзе надзейнасці паўтораў,
+ * Чытае корпус з TSV і будуе асобныя area-графікі росту пакрыцця прыкмет,
+ * вызначаных у {@link CorpusScoring#FEATURE_WEIGHTS}, у разрэзе надзейнасці паўтораў,
  * а таксама захоўвае побач JSON-файлы са звесткамі для аналізу ў LLM.
  */
 public class CorpusChart {
@@ -170,17 +172,37 @@ public class CorpusChart {
         }
         final long totalWords = cumulativeWords;
 
-        CompletableFuture<FeatureSeriesData> diphonesFuture = CompletableFuture.supplyAsync(() ->
-                analyzeFeatureType(sentences, wordCounts, totalWords, FeatureType.DIPHONE, "diphones",
-                        "Дыфоны (пары суседніх гукаў)", UNIQ_DIPHONES));
-        CompletableFuture<FeatureSeriesData> triphonesFuture = CompletableFuture.supplyAsync(() ->
-                analyzeFeatureType(sentences, wordCounts, totalWords, FeatureType.TRIPHONE, "triphones",
-                        "Трыфоны (тройкі суседніх гукаў)", UNIQ_TRIPHONES));
-        CompletableFuture<FeatureSeriesData> rulesFuture = CompletableFuture.supplyAsync(() ->
-                analyzeFeatureType(sentences, wordCounts, totalWords, FeatureType.PHONETIC_RULE, "rules",
-                        "Фанетычныя правілы", null));
+        List<FeatureType> featureTypes = Arrays.stream(FeatureType.values())
+                .filter(CorpusScoring.FEATURE_WEIGHTS::containsKey)
+                .toList();
 
-        return List.of(diphonesFuture.join(), triphonesFuture.join(), rulesFuture.join());
+        List<CompletableFuture<FeatureSeriesData>> futures = featureTypes.stream()
+                .map(type -> {
+                    FeatureMetadata meta = metadataFor(type);
+                    return CompletableFuture.supplyAsync(() ->
+                            analyzeFeatureType(sentences, wordCounts, totalWords, type,
+                                    meta.fileSuffix(), meta.title(), meta.maxPossibleInLanguage()));
+                })
+                .toList();
+
+        return futures.stream()
+                .map(CompletableFuture::join)
+                .toList();
+    }
+
+    private record FeatureMetadata(String fileSuffix, String title, Integer maxPossibleInLanguage) {
+    }
+
+    private static FeatureMetadata metadataFor(FeatureType type) {
+        return switch (type) {
+            case DIGRAPH -> new FeatureMetadata("digraphs", "Дыграфы (пары суседніх літар)", null);
+            case TRIGRAPH -> new FeatureMetadata("trigraphs", "Трыграфы (тройкі суседніх літар)", null);
+            case DIPHONE -> new FeatureMetadata("diphones", "Дыфоны (пары суседніх гукаў)", UNIQ_DIPHONES);
+            case TRIPHONE -> new FeatureMetadata("triphones", "Трыфоны (тройкі суседніх гукаў)", UNIQ_TRIPHONES);
+            case PHONETIC_RULE -> new FeatureMetadata("rules", "Фанетычныя правілы", null);
+            case PUNCTUATION -> new FeatureMetadata("punctuation", "Пунктуацыя", null);
+            case SENTENCE_TYPE -> new FeatureMetadata("sentence-types", "Тыпы сказаў", null);
+        };
     }
 
     private static FeatureSeriesData analyzeFeatureType(List<SentenceData> sentences,
@@ -210,10 +232,13 @@ public class CorpusChart {
 
         for (int i = 0; i < n; i++) {
             SentenceData sentence = sentences.get(i);
-            for (String feat : FeatureExtractor.extractFeatures(sentence, type)) {
-                int oldCnt = counts.getOrDefault(feat, 0);
+            for (Map.Entry<Feature, Integer> en : FeatureExtractor.extractFeatures(sentence).entrySet()) {
+                if (en.getKey().type() != type) {
+                    continue;
+                }
+                int oldCnt = counts.getOrDefault(en.getKey().value(), 0);
                 int newCnt = oldCnt + 1;
-                counts.put(feat, newCnt);
+                counts.put(en.getKey().value(), newCnt);
                 freqTracker.update(oldCnt, newCnt);
 
                 if (oldCnt == 1) {
@@ -470,7 +495,9 @@ public class CorpusChart {
 
     public static void showCharts(Path tsvFile, Double maxHours) {
         List<XYChart> charts = buildCharts(tsvFile, maxHours);
-        new SwingWrapper<>(charts).displayChartMatrix();
+        if (!charts.isEmpty()) {
+            new SwingWrapper<>(charts).displayChartMatrix();
+        }
     }
 
     private static Set<Integer> selectCheckpoints(int n) {

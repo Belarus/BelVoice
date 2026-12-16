@@ -1,23 +1,14 @@
 package org.alex73.belvoice.ttscorpus.g2p;
 
-import org.alex73.belvoice.ttscorpus.model.Feature;
-import org.alex73.belvoice.ttscorpus.model.FeatureType;
-import org.alex73.belvoice.ttscorpus.model.G2PResult;
-import org.alex73.belvoice.ttscorpus.model.SentenceData;
+import org.alex73.belvoice.ttscorpus.model.*;
 import org.alex73.belvoice.ttscorpus.tokens.TokenStr;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /**
  * Вымае фанетычныя прыкметы (diphone, triphone, phonetic rules) з фанетычнай транскрыпцыі
  * і графіка-тэкставыя n-грамы (digraph, trigraph) з тэксту слоў.
- *
+ * <p>
  * TODO: перарабіць вызначэнне фанетычных правілаў з BelG2P
  */
 public final class FeatureExtractor {
@@ -27,7 +18,7 @@ public final class FeatureExtractor {
     /**
      * Запаўняе транскрыпцыю і фанетычныя правілы ў SentenceData з G2PResult.
      */
-    public static void fillFeatures(SentenceData data, G2PResult r) {
+    public static void importFeaturesFromG2PResult(SentenceData data, G2PResult r) {
         if (data == null || r == null) {
             return;
         }
@@ -43,46 +34,32 @@ public final class FeatureExtractor {
     /**
      * Вылічвае ўсе прыкметы і іх колькасці непасрэдна з тэксту, транскрыпцыі і фанетычных правілаў {@link SentenceData}.
      */
-    public static Map<Feature, Integer> extractFeatureCounts(SentenceData data) {
+    public static Map<Feature, Integer> extractFeatures(SentenceData data) {
         Map<Feature, Integer> counts = new LinkedHashMap<>();
-        if (data == null) {
-            return counts;
-        }
-        if (data.text() != null && !data.text().isEmpty()) {
+        if (CorpusScoring.FEATURE_WEIGHTS.containsKey(FeatureType.DIGRAPH)) {
             addFeatureCounts(counts, FeatureType.DIGRAPH, textWindows(data.text(), 2));
+        }
+        if (CorpusScoring.FEATURE_WEIGHTS.containsKey(FeatureType.TRIGRAPH)) {
             addFeatureCounts(counts, FeatureType.TRIGRAPH, textWindows(data.text(), 3));
         }
-        if (data.transcription() != null && !data.transcription().isEmpty()) {
-            byte[] tokens = TokenStr.str2tokens(data.transcription());
-            addFeatureCounts(counts, FeatureType.DIPHONE, windows(tokens, 2));
-            addFeatureCounts(counts, FeatureType.TRIPHONE, windows(tokens, 3));
+        byte[] tokens = TokenStr.str2tokens(data.transcription());
+        if (CorpusScoring.FEATURE_WEIGHTS.containsKey(FeatureType.DIPHONE)) {
+            addFeatureCounts(counts, FeatureType.DIPHONE, phonemesWindows(tokens, 2));
         }
-        addSemicolonFeatureCounts(counts, FeatureType.PHONETIC_RULE, data.phoneticRule());
+        if (CorpusScoring.FEATURE_WEIGHTS.containsKey(FeatureType.TRIPHONE)) {
+            addFeatureCounts(counts, FeatureType.TRIPHONE, phonemesWindows(tokens, 3));
+        }
+        if (CorpusScoring.FEATURE_WEIGHTS.containsKey(FeatureType.PUNCTUATION)) {
+            addFeatureCounts(counts, FeatureType.PUNCTUATION, punctuations(tokens));
+        }
+        if (CorpusScoring.FEATURE_WEIGHTS.containsKey(FeatureType.PHONETIC_RULE)) {
+            addSplitFeatureCounts(counts, FeatureType.PHONETIC_RULE, data.phoneticRule());
+        }
         return counts;
     }
 
     public static List<String> extractDiphones(String transcription) {
-        if (transcription == null || transcription.isEmpty()) {
-            return Collections.emptyList();
-        }
-        return windows(TokenStr.str2tokens(transcription), 2);
-    }
-
-    public static List<String> extractFeatures(SentenceData data, FeatureType type) {
-        if (data == null || type == null) {
-            return Collections.emptyList();
-        }
-        return switch (type) {
-            case DIGRAPH -> data.text() != null && !data.text().isEmpty()
-                    ? textWindows(data.text(), 2) : Collections.emptyList();
-            case TRIGRAPH -> data.text() != null && !data.text().isEmpty()
-                    ? textWindows(data.text(), 3) : Collections.emptyList();
-            case DIPHONE -> extractDiphones(data.transcription());
-            case TRIPHONE -> data.transcription() != null && !data.transcription().isEmpty()
-                    ? windows(TokenStr.str2tokens(data.transcription()), 3) : Collections.emptyList();
-            case PHONETIC_RULE -> splitSemicolonValues(data.phoneticRule());
-            default -> Collections.emptyList();
-        };
+        return phonemesWindows(TokenStr.str2tokens(transcription), 2);
     }
 
     private static void addFeatureCounts(Map<Feature, Integer> counts, FeatureType type, List<String> values) {
@@ -91,25 +68,7 @@ public final class FeatureExtractor {
         }
     }
 
-    private static List<String> splitSemicolonValues(String semicolonValues) {
-        if (semicolonValues == null || semicolonValues.isEmpty()) {
-            return Collections.emptyList();
-        }
-        List<String> result = new ArrayList<>();
-        int len = semicolonValues.length();
-        int start = 0;
-        for (int i = 0; i <= len; i++) {
-            if (i == len || semicolonValues.charAt(i) == ';') {
-                if (i > start) {
-                    result.add(semicolonValues.substring(start, i));
-                }
-                start = i + 1;
-            }
-        }
-        return result;
-    }
-
-    private static void addSemicolonFeatureCounts(Map<Feature, Integer> counts, FeatureType type, String semicolonValues) {
+    private static void addSplitFeatureCounts(Map<Feature, Integer> counts, FeatureType type, String semicolonValues) {
         if (semicolonValues == null || semicolonValues.isEmpty()) {
             return;
         }
@@ -130,13 +89,10 @@ public final class FeatureExtractor {
      * Прабелы і камбінаваныя знакі захоўваюцца ў выніковым радку, але не ўлічваюцца пры падліку.
      */
     static List<String> textWindows(String text, int n) {
-        if (text == null || n <= 0) {
-            return Collections.emptyList();
-        }
         String lower = text.toLowerCase();
         List<String> result = new ArrayList<>();
         for (int i = 0; i < lower.length(); i++) {
-            if (lower.charAt(i) == ' ' || lower.charAt(i)=='\u0301') { // combining acute accent
+            if (lower.charAt(i) == ' ' || lower.charAt(i) == '\u0301') { // combining acute accent
                 continue;
             }
             int count = 0;
@@ -164,10 +120,7 @@ public final class FeatureExtractor {
      * Токен 0 (прагал) прапускаецца пры падліку колькасці токенаў,
      * але захоўваецца ў выніковым радку, калі знаходзіцца паміж значнымі токенамі.
      */
-    static List<String> windows(byte[] tokens, int n) {
-        if (tokens == null || n <= 0) {
-            return Collections.emptyList();
-        }
+    static List<String> phonemesWindows(byte[] tokens, int n) {
         List<String> result = new ArrayList<>();
         // Перабіраем усе магчымыя пачатковыя пазіцыі для акна
         for (int i = 0; i < tokens.length; i++) {
@@ -191,6 +144,19 @@ public final class FeatureExtractor {
             // (дыяпазон ад i да j уключае ўсе значныя токены і прагалы паміж імі)
             if (count == n) {
                 result.add(TokenStr.tokens2str(tokens, i, j));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Выбірае пунктуацыйныя токены.
+     */
+    static List<String> punctuations(byte[] tokens) {
+        List<String> result = new ArrayList<>();
+        for (int i = 0; i < tokens.length; i++) {
+            if (TokenStr.isPunctuation(tokens[i])) {
+                result.add(TokenStr.tokens2str(tokens, i, i + 1));
             }
         }
         return result;

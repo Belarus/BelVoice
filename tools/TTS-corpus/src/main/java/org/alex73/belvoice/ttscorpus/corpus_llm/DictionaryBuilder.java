@@ -142,7 +142,7 @@ public class DictionaryBuilder {
         if (data.transcription() != null && !data.transcription().isEmpty()) {
             diphonesMatrix.collect(data);
         }
-        for (Feature f : FeatureExtractor.extractFeatureCounts(data).keySet()) {
+        for (Feature f : FeatureExtractor.extractFeatures(data).keySet()) {
             switch (f.type()) {
                 case DIGRAPH -> uniqueDigraphs.add(f.value());
                 case TRIGRAPH -> uniqueTrigraphs.add(f.value());
@@ -228,7 +228,7 @@ public class DictionaryBuilder {
                 G2PResult r = g2p.transcribe(pair[0] + " " + pair[1]);
                 SentenceData data = new SentenceData(pair[0] + " " + pair[1]);
                 data.setGroup(group);
-                FeatureExtractor.fillFeatures(data, r);
+                FeatureExtractor.importFeaturesFromG2PResult(data, r);
                 collectStat(data);
                 SentenceData.writeRow(writer, data);
                 totalPairsWritten.incrementAndGet();
@@ -251,7 +251,7 @@ public class DictionaryBuilder {
             try {
                 G2PResult r = g2p.transcribe(word);
                 SentenceData data = new SentenceData(word);
-                FeatureExtractor.fillFeatures(data, r);
+                FeatureExtractor.importFeaturesFromG2PResult(data, r);
                 collectStat(data);
                 SentenceData.writeRow(writer, data);
             } catch (Exception ex) {

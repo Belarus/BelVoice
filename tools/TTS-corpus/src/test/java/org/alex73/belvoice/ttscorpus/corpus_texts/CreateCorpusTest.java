@@ -18,7 +18,7 @@ class CreateCorpusTest {
 
     private static SentenceData wordData(String text, String transcription, String... rules) {
         SentenceData data = new SentenceData(text);
-        FeatureExtractor.fillFeatures(data, new G2PResult(text, transcription, List.of(rules)));
+        FeatureExtractor.importFeaturesFromG2PResult(data, new G2PResult(text, transcription, List.of(rules)));
         return data;
     }
 
@@ -215,7 +215,7 @@ class CreateCorpusTest {
     @Test
     void repeatedFeatureInSingleSentenceIsCountedMultipleTimes() {
         SentenceData data = wordData("мама", "abab", "Rule1");
-        Map<Feature, Integer> counts = FeatureExtractor.extractFeatureCounts(data);
+        Map<Feature, Integer> counts = FeatureExtractor.extractFeatures(data);
         // "ab" appears twice in "abab": positions [0..2] and [2..4]
         assertEquals(2, counts.get(new Feature(FeatureType.DIPHONE, "ab")));
         assertEquals(1, counts.get(new Feature(FeatureType.DIPHONE, "ba")));

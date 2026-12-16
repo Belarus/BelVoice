@@ -1,6 +1,8 @@
 package org.alex73.belvoice.ttscorpus.statistics;
 
 import com.google.gson.Gson;
+import org.alex73.belvoice.ttscorpus.model.CorpusScoring;
+import org.alex73.belvoice.ttscorpus.model.FeatureType;
 import org.alex73.belvoice.ttscorpus.model.SentenceData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -10,10 +12,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CorpusChartTest {
@@ -29,21 +32,27 @@ class CorpusChartTest {
         Path tsv = tempDir.resolve("corpus.tsv");
         SentenceData.writeTsv(tsv, rows);
 
-        Path outputPrefix = tempDir.resolve("stats/chart.png");
-        List<CorpusChart.SavedFiles> saved = CorpusChart.saveCharts(tsv, outputPrefix);
-        assertEquals(3, saved.size());
+        Path outDir = tempDir.resolve("stats");
+        List<CorpusChart.SavedFiles> saved = CorpusChart.saveCharts(tsv, outDir);
+        assertEquals(CorpusScoring.FEATURE_WEIGHTS.size(), saved.size());
 
-        Path diphonesPng = tempDir.resolve("stats/chart-diphones.png");
-        Path diphonesJson = tempDir.resolve("stats/chart-diphones.json");
-        Path triphonesPng = tempDir.resolve("stats/chart-triphones.png");
-        Path triphonesJson = tempDir.resolve("stats/chart-triphones.json");
-        Path rulesPng = tempDir.resolve("stats/chart-rules.png");
-        Path rulesJson = tempDir.resolve("stats/chart-rules.json");
+        List<CorpusChart.FeatureSeriesData> datasets = CorpusChart.analyzeCorpus(rows);
+        Set<FeatureType> analyzedTypes = datasets.stream()
+                .map(CorpusChart.FeatureSeriesData::featureType)
+                .collect(Collectors.toSet());
+        assertEquals(CorpusScoring.FEATURE_WEIGHTS.keySet(), analyzedTypes);
 
-        for (Path p : List.of(diphonesPng, diphonesJson, triphonesPng, triphonesJson, rulesPng, rulesJson)) {
+        Path diphonesPng = outDir.resolve("diphones.png");
+        Path diphonesJson = outDir.resolve("diphones.json");
+        Path triphonesPng = outDir.resolve("triphones.png");
+        Path triphonesJson = outDir.resolve("triphones.json");
+
+        for (Path p : List.of(diphonesPng, diphonesJson, triphonesPng, triphonesJson)) {
             assertTrue(Files.exists(p), "Expected file to exist: " + p);
             assertTrue(Files.size(p) > 0, "Expected non-empty file: " + p);
         }
+        assertFalse(Files.exists(outDir.resolve("rules.png")));
+        assertFalse(Files.exists(outDir.resolve("rules.json")));
 
         // Дыфоны: ma=6 (5+), am=3 (2..4), my=1 (1), yl=1 (1), la=1 (1) -> усяго 5, усяго ўваходжанняў 12
         CorpusChart.LlmReport diphoneReport = GSON.fromJson(
@@ -68,18 +77,9 @@ class CorpusChartTest {
             assertEquals(pt.uniqueTotal(), pt.once() + pt.twoToFour() + pt.fiveOrMore());
         }
 
-        // Фанетычныя правілы не маюць UNIQ_* канстанты
-        CorpusChart.LlmReport rulesReport = GSON.fromJson(
-                Files.readString(rulesJson, StandardCharsets.UTF_8),
-                CorpusChart.LlmReport.class
-        );
-        assertNull(rulesReport.maxPossibleInLanguage());
-        assertNull(rulesReport.finalSummary().coveragePercent());
-        assertEquals(2, rulesReport.finalSummary().uniqueCovered());
-
         // Праверка легенды і шкалы часу (100 слоў/хв, фармат HH:MM)
         List<XYChart> charts = CorpusChart.buildCharts(rows);
-        assertEquals(3, charts.size());
+        assertEquals(CorpusScoring.FEATURE_WEIGHTS.size(), charts.size());
         assertTrue(charts.get(0).getXAxisTitle().contains("100 слоў/хв"));
         assertTrue(charts.get(0).getXAxisTitle().contains("HH:MM"));
         assertEquals("00:00", CorpusChart.formatMinutesAsHHMM(0.0));
@@ -109,13 +109,12 @@ class CorpusChartTest {
         Files.createDirectories(outDir);
 
         List<CorpusChart.SavedFiles> saved = CorpusChart.saveCharts(tsv, outDir);
-        assertEquals(3, saved.size());
-        assertNotNull(saved.get(2).pngFile());
+        assertEquals(CorpusScoring.FEATURE_WEIGHTS.size(), saved.size());
         assertTrue(Files.exists(outDir.resolve("diphones.png")));
         assertTrue(Files.exists(outDir.resolve("diphones.json")));
         assertTrue(Files.exists(outDir.resolve("triphones.png")));
         assertTrue(Files.exists(outDir.resolve("triphones.json")));
-        assertTrue(Files.exists(outDir.resolve("rules.png")));
-        assertTrue(Files.exists(outDir.resolve("rules.json")));
+        assertFalse(Files.exists(outDir.resolve("rules.png")));
+        assertFalse(Files.exists(outDir.resolve("rules.json")));
     }
 }
