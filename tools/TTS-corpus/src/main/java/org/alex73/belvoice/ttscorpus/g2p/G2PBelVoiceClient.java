@@ -7,6 +7,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Thread-safe client for G2P HTTP service.
@@ -36,10 +38,41 @@ public class G2PBelVoiceClient {
             }
             return GSON.fromJson(response.body(), G2PResult.class);
         } catch (Exception e) {
-            throw new RuntimeException("Failed to transcribe text: " + text+" ("+e.getMessage()+")", e);
+            throw new RuntimeException("Failed to transcribe text: " + text + " (" + e.getMessage() + ")", e);
+        }
+    }
+
+    public List<String> splitParagraphs(List<String> paragraphs) {
+        try {
+            String body = GSON.toJson(new G2PSplitRequest("ParagraphsSplit", paragraphs));
+            HttpRequest request = HttpRequest.newBuilder(ENDPOINT)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new RuntimeException("G2P service returned status " + response.statusCode() + ": " + response.body());
+            }
+            String bodyStr = response.body();
+            String[][] r = GSON.fromJson(bodyStr, String[][].class);
+            List<String> result = new ArrayList<>();
+            for (String[] arr : r) {
+                for (String s : arr) {
+                    if (s.isBlank()) {
+                        continue;
+                    }
+                    result.add(s);
+                }
+            }
+            return result;
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to split paragraphs: " + paragraphs + " (" + e.getMessage() + ")", e);
         }
     }
 
     private record G2PRequest(String pipeline, String text) {
+    }
+
+    private record G2PSplitRequest(String pipeline, List<String> text) {
     }
 }

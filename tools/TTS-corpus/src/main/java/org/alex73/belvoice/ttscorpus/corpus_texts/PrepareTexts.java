@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -24,6 +25,7 @@ import java.util.stream.Stream;
  * ({@link FeatureExtractor}) і запісвае побач файл у фармаце {@code .tsv}.
  */
 public class PrepareTexts {
+    private static final Pattern INVALID_SENTENCES = Pattern.compile("[a-zA-Z0-9ИиЩщ]");
     private final G2PBelVoiceClient g2p;
 
     private BufferedWriter errors;
@@ -49,7 +51,7 @@ public class PrepareTexts {
         }
         errors = Files.newBufferedWriter(inputDir.resolve("errors.txt"), StandardCharsets.UTF_8);
         try {
-            for(Path file : files) {
+            for (Path file : files) {
                 System.out.println("Апрацоўка файла: " + file);
                 Path tsvFile = prepareFile(file);
                 System.out.println("Апрацаваны файл: " + file + " -> " + tsvFile);
@@ -71,16 +73,27 @@ public class PrepareTexts {
             return outputFile;
         }
 
-        List<String> rawLines = Files.readAllLines(inputFile, StandardCharsets.UTF_8);
-        List<SentenceData> rows = rawLines.parallelStream()
-                .map(PrepareTexts::cleanLine)
-                .filter(line -> !line.isEmpty())
+        List<String> rawLines = Files.readAllLines(inputFile, StandardCharsets.UTF_8).stream()
+                .map(PrepareTexts::cleanLine).filter(line -> !line.isEmpty()).toList();
+        List<String> sentences = g2p.splitParagraphs(rawLines);
+
+        List<SentenceData> tsv = sentences.parallelStream()
+                .filter(s -> {
+                    // выкідаем сказы, якія ўтрымліваюць лацінку ці лічбы, а таксама сказы з кропкай у сярэдзіне (але не ў канцы)
+                    if (INVALID_SENTENCES.matcher(s).find()) {
+                        return false;
+                    }
+                    if (s.replaceAll("[\\.\\!\\?]+$", "").indexOf(".") >= 0) {
+                        return false;
+                    }
+                    return true;
+                })
                 .map(this::processLine)
                 .filter(Objects::nonNull)
                 .toList();
 
         Path tempFile = outputFile.resolveSibling(outputFile.getFileName() + ".new");
-        SentenceData.writeTsv(tempFile, rows);
+        SentenceData.writeTsv(tempFile, tsv);
         Files.move(tempFile, outputFile, StandardCopyOption.REPLACE_EXISTING);
         return outputFile;
     }

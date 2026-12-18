@@ -128,11 +128,19 @@ public final class FeatureExtractor {
             if (tokens[i] == 0) {
                 continue;
             }
+            // Прапускаем токены пунктуацыі: акно не можа пачынацца з пунктуацыі
+            if (TokenStr.isPunctuation(tokens[i])) {
+                continue;
+            }
 
             int count = 0;
             int j = i;
             // Рухаемся наперад, пакуль не набяром роўна n значных токенаў
             while (j < tokens.length && count < n) {
+                // Спыняемся на токенах пунктуацыі
+                if (TokenStr.isPunctuation(tokens[j])) {
+                    break;
+                }
                 // Пры разліку колькасці токенаў прапускаем токен з значэннем 0 (прагал)
                 if (tokens[j] != 0) {
                     count++;

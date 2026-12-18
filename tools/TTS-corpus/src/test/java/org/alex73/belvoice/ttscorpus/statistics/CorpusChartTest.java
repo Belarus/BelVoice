@@ -64,11 +64,11 @@ class CorpusChartTest {
         assertEquals(4, diphoneReport.totalWords());
         assertEquals(CorpusChart.UNIQ_DIPHONES, diphoneReport.maxPossibleInLanguage());
         assertEquals(5, diphoneReport.finalSummary().uniqueCovered());
-        assertEquals(12, diphoneReport.finalSummary().totalOccurrences());
+        assertEquals(9, diphoneReport.finalSummary().totalOccurrences());
         assertEquals(3, diphoneReport.finalSummary().reliability().once());
-        assertEquals(1, diphoneReport.finalSummary().reliability().twoToFour());
-        assertEquals(1, diphoneReport.finalSummary().reliability().fiveOrMore());
-        assertEquals(2.4, diphoneReport.finalSummary().occurrencesPerFeature().mean(), 0.01);
+        assertEquals(2, diphoneReport.finalSummary().reliability().twoToFour());
+        assertEquals(0, diphoneReport.finalSummary().reliability().fiveOrMore());
+        assertEquals(1.8, diphoneReport.finalSummary().occurrencesPerFeature().mean(), 0.01);
 
         assertEquals(1, diphoneReport.curve().get(0).words());
         assertEquals(3, diphoneReport.curve().get(1).words());

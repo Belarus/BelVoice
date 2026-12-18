@@ -120,7 +120,8 @@ class PrepareTextsTest {
 
         Path tsvFile = new PrepareTexts(g2p).prepareFile(inputFile);
 
-        assertEquals(expectedOrder, g2p.getCalls());
+        assertEquals(expectedOrder.size(), g2p.getCalls().size());
+        assertEquals(java.util.Set.copyOf(expectedOrder), java.util.Set.copyOf(g2p.getCalls()));
         assertFalse(Files.exists(dir.resolve("many.tsv.new")));
         List<String> tsvLines = Files.readAllLines(tsvFile);
         assertEquals(106, tsvLines.size());

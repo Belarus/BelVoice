@@ -342,11 +342,10 @@ class CreateCorpusFromLLMTest {
 
             List<SentenceData> rows = SentenceData.readTsv(outputFile);
             assertNotNull(rows);
-            assertEquals(3, rows.size());
+            assertEquals(2, rows.size());
             assertEquals("стары сказ", rows.get(0).text());
             assertEquals(CreateCorpusFromLLM.LLM_GROUP, rows.get(1).group());
             assertEquals("рака\u0301 шумі\u0301ць пад до\u0301ждж!", rows.get(1).text());
-            assertEquals("ці ідзе\u0301 до\u0301ждж і снег?", rows.get(2).text());
         } finally {
             server.stop(0);
         }

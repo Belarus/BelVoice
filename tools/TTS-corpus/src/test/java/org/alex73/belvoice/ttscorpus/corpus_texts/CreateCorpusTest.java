@@ -37,7 +37,7 @@ class CreateCorpusTest {
     }
 
     @Test
-    void quadraticWeightDecay() {
+    void cubicWeightDecay() {
         CreateCorpusFromTexts corpus = new CreateCorpusFromTexts();
 
         Feature d1 = new Feature(FeatureType.DIPHONE, "d1");
@@ -46,21 +46,21 @@ class CreateCorpusTest {
         CreateCorpusFromTexts.Candidate c = corpus.createCandidate(1, Set.of(d1, t1));
 
         Map<Feature, Integer> counts = new HashMap<>();
-        // count = 0: diphone (100 / 1^2) + triphone (10 / 1^2) = 110.0
+        // count = 0: diphone (100 / 1^3) + triphone (10 / 1^3) = 110.0
         double score0 = corpus.calculateScore(c, counts);
         assertEquals(110.0, score0, 1e-6);
 
-        // count = 1: diphone (100 / 2^2 = 25.0) + triphone (10 / 2^2 = 2.5) = 27.5
+        // count = 1: diphone (100 / 2^3 = 12.5) + triphone (10 / 2^3 = 1.25) = 13.75
         counts.put(d1, 1);
         counts.put(t1, 1);
         double score1 = corpus.calculateScore(c, counts);
-        assertEquals(27.5, score1, 1e-6);
+        assertEquals(13.75, score1, 1e-6);
 
-        // count = 2: diphone (100 / 3^2 = 11.111...) + triphone (10 / 3^2 = 1.111...)
+        // count = 2: diphone (100 / 3^3) + triphone (10 / 3^3) = 110.0 / 27.0
         counts.put(d1, 2);
         counts.put(t1, 2);
         double score2 = corpus.calculateScore(c, counts);
-        assertEquals(110.0 / 9.0, score2, 1e-6);
+        assertEquals(110.0 / 27.0, score2, 1e-6);
     }
 
     @Test
@@ -88,8 +88,8 @@ class CreateCorpusTest {
         Map<Feature, Integer> counts = new HashMap<>();
         // "ab" appears twice, "ba" appears once -> diphoneCount = 3
         assertEquals(3, repeated.diphoneCount());
-        // Unique features: 2 diphones ("ab", "ba") * 100 + 1 phonetic rule * 100 = 300
-        assertEquals(300.0, corpus.calculateScore(repeated, counts), 1e-6);
+        // Unique features: 2 diphones ("ab", "ba") * 100 + 2 triphones ("aba", "bab") * 10 = 220
+        assertEquals(220.0, corpus.calculateScore(repeated, counts), 1e-6);
     }
 
     @Test
@@ -219,7 +219,7 @@ class CreateCorpusTest {
         // "ab" appears twice in "abab": positions [0..2] and [2..4]
         assertEquals(2, counts.get(new Feature(FeatureType.DIPHONE, "ab")));
         assertEquals(1, counts.get(new Feature(FeatureType.DIPHONE, "ba")));
-        assertEquals(1, counts.get(new Feature(FeatureType.PHONETIC_RULE, "Rule1")));
+        assertNull(counts.get(new Feature(FeatureType.PHONETIC_RULE, "Rule1")));
 
         CreateCorpusFromTexts corpus = new CreateCorpusFromTexts();
         CreateCorpusFromTexts.Candidate c = corpus.createCandidate(data);
@@ -249,7 +249,7 @@ class CreateCorpusTest {
         CreateCorpusFromTexts.SelectionResult result = corpus.selectCorpusWithStats(pool, 4);
 
         assertEquals(List.of(c0, c2, c3, c1), result.selected());
-        assertEquals(100.0, result.firstScore(), 1e-6);
+        assertEquals(200.0, result.firstScore(), 1e-6);
         assertEquals(25.0, result.lastScore(), 1e-6);
         assertTrue(pool.isEmpty());
     }

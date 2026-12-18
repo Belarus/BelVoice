@@ -50,7 +50,7 @@ public final class CorpusScoring {
      */
     public static final Map<FeatureType, Double> FEATURE_WEIGHTS = Map.of(
             FeatureType.DIPHONE, 100.0,
-            FeatureType.TRIPHONE, 10.0
+            FeatureType.TRIPHONE, 1.0
     );
 
     /**

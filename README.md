@@ -86,6 +86,12 @@
   Падрабязнасці - на https://docs.litellm.ai/docs/providers/gemini
 * **Залежнасці:** `conda create --name asr python=3.12; conda activate asr; pip install litellm==1.83.13`
 
+### Нармалізацыя - `belvoice.synth.normalization.SplitterWtP`
+
+* **Апісанне:** Разбівае тэкст на асобныя сказы праз ([адмысловую нейрасетку](https://github.com/segment-any-text/wtpsplit)).
+* **Рэсурсы:** Праца на CPU, з магчымасцб паскарэння на GPU.
+* **Залежнасці:** `pip install wtpsplit[onnx-cpu]==2.2.3`
+
 ### Пазначэнне націскаў - `belvoice.synth.stress.StressStat`
 
 * **Апісанне:** Пазначае націскі на падставе Граматычнай базы беларускай мовы і вырашае праблему амографаў статыстычным
