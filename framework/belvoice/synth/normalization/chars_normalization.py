@@ -9,5 +9,5 @@ def normalize_chars(text: str) -> str:
     normalized_text = normalized_text.replace("…", "...")
     normalized_text = normalized_text.replace("[", "(")
     normalized_text = normalized_text.replace("]", ")")
-    normalized_text = re.sub(r"[<>\-№/\*_□]", " ", normalized_text)
+    normalized_text = re.sub(r"[<>№/\*_□]", " ", normalized_text)
     return normalized_text

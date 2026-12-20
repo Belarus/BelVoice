@@ -14,6 +14,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -46,20 +49,26 @@ public class PrepareTexts {
                         String name = p.getFileName().toString().toLowerCase();
                         return !name.endsWith(".tsv") && !name.endsWith(".tsv.new") && !name.equals("errors.txt");
                     })
+                    .filter(p -> !Files.exists(tsvPathFor(p)))
                     .sorted()
                     .toList();
         }
         errors = Files.newBufferedWriter(inputDir.resolve("errors.txt"), StandardCharsets.UTF_8);
-        try {
+
+        AtomicInteger counter = new AtomicInteger(0);
+        try (ExecutorService executor = Executors.newFixedThreadPool(10)) {
             for (Path file : files) {
-                System.out.println("Апрацоўка файла: " + file);
-                Path tsvFile = prepareFile(file);
-                System.out.println("Апрацаваны файл: " + file + " -> " + tsvFile);
+                executor.submit(() -> {
+                    try {
+                        Path outputFile = tsvPathFor(file);
+                        System.out.println("Апрацоўка файла: " + file);
+                        prepareFile(file, outputFile);
+                        System.out.println("Апрацаваны файл: " + file + " -> " + outputFile+" (" + counter.incrementAndGet() + "/" + files.size() + ")");
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                });
             }
-        } catch (UncheckedIOException e) {
-            throw e.getCause();
-        } finally {
-            errors.close();
         }
     }
 
@@ -67,17 +76,12 @@ public class PrepareTexts {
      * Апрацоўвае адзін тэкставы файл у памяці, запісвае ў часовы файл {@code .tsv.new}
      * і потым пераназывае яго ў {@code .tsv}. Калі {@code .tsv} ужо існуе, файл прапускаецца.
      */
-    public Path prepareFile(Path inputFile) throws IOException {
-        Path outputFile = tsvPathFor(inputFile);
-        if (Files.exists(outputFile)) {
-            return outputFile;
-        }
-
+    public void prepareFile(Path inputFile, Path outputFile) throws IOException {
         List<String> rawLines = Files.readAllLines(inputFile, StandardCharsets.UTF_8).stream()
                 .map(PrepareTexts::cleanLine).filter(line -> !line.isEmpty()).toList();
         List<String> sentences = g2p.splitParagraphs(rawLines);
 
-        List<SentenceData> tsv = sentences.parallelStream()
+        List<SentenceData> tsv = sentences.stream()
                 .filter(s -> {
                     // выкідаем сказы, якія ўтрымліваюць лацінку ці лічбы, а таксама сказы з кропкай у сярэдзіне (але не ў канцы)
                     if (INVALID_SENTENCES.matcher(s).find()) {
@@ -95,7 +99,6 @@ public class PrepareTexts {
         Path tempFile = outputFile.resolveSibling(outputFile.getFileName() + ".new");
         SentenceData.writeTsv(tempFile, tsv);
         Files.move(tempFile, outputFile, StandardCopyOption.REPLACE_EXISTING);
-        return outputFile;
     }
 
     private SentenceData processLine(String line) {

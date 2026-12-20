@@ -13,7 +13,7 @@ class SpliterWtP:
     def __init__(self, model_name: str = "sat-3l-sm"):
         # 1. Загружаем мадэль (пры першым запуску яна спампуецца з Hugging Face)
         self.sat = SaT(model_name, ort_providers=["CPUExecutionProvider"])
-        # альтэрнатыва - праз GPU: ort_providers=["CUDAExecutionProvider"],  sat.half().to("cuda"), глядзі https://github.com/segment-any-text/wtpsplit
+        # альтэрнатыва - праз GPU: ort_providers=["CUDAExecutionProvider"]
 
     def split(self, paragraphs: list[str], threshold: float = 0.45) -> list[list[str]]:
         """
@@ -26,20 +26,10 @@ class SpliterWtP:
         if not any(clean_paragraphs):
             return []
 
-        raw_results = self.sat.split(clean_paragraphs, threshold=threshold)
+        raw_results = self.sat.split(clean_paragraphs, threshold=threshold, strip_whitespace=True)
 
-        # wtpsplit пакідае прабелы ў канцы сказаў, таму робім .strip()
         result = []
-        for raw_sentences in raw_results:
-            sentences = []
-            for sent in raw_sentences:
-                sent = sent.strip()
-                # Страхоўка: калі раптам асобна адкалоўся фрагмент толькі са знакаў
-                # прыпынку (напр. ад "??!")
-                if sentences and re.fullmatch(r"[.!?,;:…\"'»«()\-—]+", sent):
-                    sentences[-1] += sent
-                else:
-                    sentences.append(sent)
+        for sentences in raw_results:
             result.append(sentences)
 
         return result
