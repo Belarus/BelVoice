@@ -1575,11 +1575,11 @@ If the word is capitalized, has no surname, and the verb is FEMININE (e.g., [Я�
 
 # A: Я́ны; B: Я́ны; C: яны́
 
-## Variant A: Proper Noun (Female name "Яна" - Plural)
-- Base word: "Яна" (Jana - a female given name).
+## Variant A: Proper Noun (Female name "Яна" or male name "Ян" - Plural)
+- Base word: "Яна" (Jana - a female given name) or "Ян" (Jan - a male given name).
 - Grammar: Noun, Plural, Nominative case (Назоўны склон). Answers the question "Хто?" (Who).
-- Meaning: Refers to multiple girls or women named Jana. Often used to generalize people with this name.
-- English Equivalent: Translates strictly as the plural name "Janas" (e.g., "different Janas").
+- Meaning: Refers to multiple girls, or women, or boys, or men named Jana or Jan. Often used to generalize people with this name.
+- English Equivalent: Translates strictly as the plural name "Janas" or "Jans" (e.g., "different Janas", "different Jans").
 
 ## Variant B: Proper Noun (Female name "Яна" - Singular Possessive)
 - Base word: "Яна" (Jana - a female given name).
@@ -1597,7 +1597,7 @@ If the word is capitalized, has no surname, and the verb is FEMININE (e.g., [Я�
 To classify universally, apply these general linguistic tests in order:
 
 TEST 1: The Name Grouping Rule (For Variant A)
-If the highlighted word is capitalized and grouped with other plural names (e.g., "[Яны] і Светы", "[Яны] і Машы") or preceded by plural generalizing adjectives like "розныя" (different), "усе" (all), "гэтыя" (these), meaning multiple people named Jana -> It is ALWAYS Variant A.
+If the highlighted word is capitalized and grouped with other plural names (e.g., "[Яны] і Светы", "[Яны] і Машы", "[Яны] і "Андрэі") or preceded by plural generalizing adjectives like "розныя" (different), "усе" (all), "гэтыя" (these), meaning multiple people named Jana or Jan -> It is ALWAYS Variant A.
 
 TEST 2: The Preposition Rule (For Variant B)
 If the highlighted word comes directly after a preposition like "у", "ад", "для", "да", "без", "каля" (e.g., "У [Яны]", "Для [Яны]") -> It is ALWAYS Variant B. (Note: in Belarusian, the pronoun "яны" changes to "іх" after prepositions, so it cannot be Variant C).
@@ -1605,13 +1605,14 @@ If the highlighted word comes directly after a preposition like "у", "ад", "�
 TEST 3: The Translation Proxy (Crucial)
 Mentally translate the sentence to English:
 - If it translates to "Janas" (multiple girls named Jana) -> Variant A.
+- If it translates to "Jans" (multiple boys named Jan) -> Variant A.
 - If it translates to "Jana's" or "of Jana" -> Variant B.
 - If it translates to "they" -> Variant C.
 
 TEST 4: Capitalization in Context
 - If the word is LOWERCASE (e.g., "[яны] пайшлі") -> It is Variant C.
 - If the word is CAPITALIZED in the MIDDLE of a sentence (where standard words should be lowercase):
-  -- And is a subject of a plural verb (meaning multiple girls) -> Variant A.
+  -- And is a subject of a plural verb (meaning multiple girls or boys) -> Variant A.
   -- And denotes possession/object -> Variant B.
 (Note: If it's the first word of the sentence, rely on Tests 1-3).
 </decision_guide>

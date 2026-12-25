@@ -84,7 +84,7 @@
   API ключ дадаецца ў залежнасці ад мадэлі. Напрыклад, для Gemini трэба пазначыць `GEMINI_API_KEY` у пераменных
   асяроддзя.
   Падрабязнасці - на https://docs.litellm.ai/docs/providers/gemini
-* **Залежнасці:** `conda create --name asr python=3.12; conda activate asr; pip install litellm==1.83.13`
+* **Залежнасці:** `pip install litellm==1.115.0`
 
 ### Нармалізацыя - `belvoice.synth.normalization.SplitterWtP`
 

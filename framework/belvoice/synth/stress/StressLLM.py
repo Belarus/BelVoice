@@ -90,40 +90,44 @@ CRITICAL FORMATTING RULES:
 
         return result_prompts, result_variants
 
-    def apply_stresses(self, text: str, callback: Callable[[float], None] | None = None) -> str:
+    def create_prompts(self, text: str) -> tuple[str, list[dict]]:
+        """
+        Рыхтуе тэкст (прастаўляе адназначныя націскі без LLM) і стварае спіс поўных
+        промптаў для слоў, якія патрабуюць звароту да LLM.
+        :return: картэж (prepared_text, prompts), дзе кожны элемент prompts — слоўнік з ключамі
+                 'messages', 'word', 'variants', 'start', 'end' (пазіцыі ў prepared_text).
+        """
         # Знаходзім усе беларускія словы ў тэксце
         matches = list(re.finditer(WORD_PATTERN, text, flags=re.IGNORECASE))
         if not matches:
-            if callback:
-                callback(100.0)
-            return text
+            return text, []
 
-        total_words = len(matches)
-        result = ""
+        prepared_text = ""
+        prompts = []
         last_end = 0
         for i, match in enumerate(matches):
             word = match.group()
-            # Дадаём у выніковы тэкст усё, што было паміж папярэднім і бягучым словам
-            result += text[last_end:match.start()]
+            # Дадаём у падрыхтаваны тэкст усё, што было паміж папярэднім і бягучым словам
+            prepared_text += text[last_end:match.start()]
             last_end = match.end()
 
             if "\u0301" in word:
                 # слова з ужо пазначаным націскам
-                result += word
+                prepared_text += word
             else:
                 word_lower = word.lower()
 
                 if word_lower not in self._stresses_variants:
-                    result += word
+                    prepared_text += word
                 else:
                     variants = self._stresses_variants[word_lower]
                     dictionary = self._stresses_prompts.get(word_lower)
 
                     if len(variants) == 1:
                         # Адзіны варыянт - націск вядомы адназначна, LLM не патрэбны
-                        result += word_match_case(word, variants['A'])
+                        prepared_text += word_match_case(word, variants['A'])
                     elif not self._is_sentence_start(text, match.start()) and (fixed := self._fixed_stress_word(word, variants)) is not None:
-                        result += fixed
+                        prepared_text += fixed
                     else:
                         # 1. Збіраем кантэкст: 25 слоў да і 25 слоў пасля, бягучае слова адзначаем дужкамі
                         if i > self.CONTEXT_WORDS_COUNT:
@@ -135,16 +139,45 @@ CRITICAL FORMATTING RULES:
                         else:
                             context_after = text[match.end():]
                         context_text = f"{context_before}[{word}]{context_after}"
-                        # 2. Атрымліваем адказ ад LLM
-                        new_word = self._request_llm(word, context_text, variants, dictionary)
-                        # 3. Захоўваем канчатковы варыянт (калі LLM не змагла адказаць - пакідаем зыходнае слова)
-                        result += word_match_case(word, new_word) if new_word else word
-
-            if callback:
-                callback((i + 1) / total_words * 100.0)
+                        # 2. Фарміруем поўны промпт і захоўваем пазіцыю слова ў prepared_text
+                        messages = self._build_messages(word, context_text, variants, dictionary)
+                        start = len(prepared_text)
+                        prepared_text += word
+                        prompts.append({
+                            "messages": messages,
+                            "word": word,
+                            "variants": variants,
+                            "start": start,
+                            "end": len(prepared_text),
+                        })
 
         # Дадаём хвост тэксту пасля апошняга знойдзенага слова
-        result += text[last_end:]
+        prepared_text += text[last_end:]
+
+        return prepared_text, prompts
+
+    def apply_stresses(self, text: str, callback: Callable[[float], None] | None = None) -> str:
+        prepared_text, prompts = self.create_prompts(text)
+        if not prompts:
+            if callback:
+                callback(100.0)
+            return prepared_text
+
+        total_prompts = len(prompts)
+        result = ""
+        last_end = 0
+        for i, prompt_info in enumerate(prompts):
+            result += prepared_text[last_end:prompt_info["start"]]
+            last_end = prompt_info["end"]
+
+            new_word = self._request_llm(prompt_info["messages"], prompt_info["variants"])
+            word = prompt_info["word"]
+            result += word_match_case(word, new_word) if new_word else word
+
+            if callback:
+                callback((i + 1) / total_prompts * 100.0)
+
+        result += prepared_text[last_end:]
 
         return result
 
@@ -190,16 +223,15 @@ CRITICAL FORMATTING RULES:
             return None
         return candidates[0]
 
-    def _request_llm(self, word: str, text: str, variants: dict, dictionary: str) -> str:
+    def _build_messages(self, word: str, text: str, variants: dict, dictionary: str) -> list[dict[str, str]]:
         """
-        Запыт да LLM для вызначэння націскаў у слове.
+        Фарміруе спіс паведамленняў (поўны промпт) для запыту да LLM.
         :param word: слова, у якім трэба вызначыць націск
         :param text: тэкст для апрацоўкі, дзе слова пазначана квадратнымі дужкамі
         :param variants: слоўнікавыя варыянты слова (не менш за 2)
         :param dictionary: прампт-блок з апісаннем варыянтаў
-        :return: слова з націскам (\u0301)
+        :return: спіс паведамленняў для completion()
         """
-
         if len(variants) == 2:
             variants_str = 'A or B'
         elif len(variants) == 3:
@@ -209,7 +241,7 @@ CRITICAL FORMATTING RULES:
         else:
             raise ValueError(f"Invalid number of variants for word '{word}': {len(variants)}. Expected 2, 3 or 4.")
 
-        messages = [
+        return [
             {"role": "system",
              "content": self.PROMPT
              .replace("{WORD}", word)
@@ -219,6 +251,13 @@ CRITICAL FORMATTING RULES:
             {"role": "user", "content": text}
         ]
 
+    def _request_llm(self, messages: list[dict[str, str]], variants: dict) -> str | None:
+        """
+        Запыт да LLM для вызначэння націскаў у слове.
+        :param messages: поўны промпт (спіс паведамленняў для LLM)
+        :param variants: слоўнікавыя варыянты слова (не менш за 2)
+        :return: слова з націскам (\u0301) або None
+        """
         response = completion(
             model=self._model_name,
             timeout=60,

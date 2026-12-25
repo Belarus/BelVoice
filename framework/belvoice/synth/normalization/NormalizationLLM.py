@@ -13,8 +13,9 @@ class NormalizationLLM:
     Usually, you need to set LLM's token into some env variable.
     """
 
-    def __init__(self, model_name: str):
+    def __init__(self, model_name: str, reasoning_effort: str = None):
         self._model_name = model_name
+        self._reasoning_effort = reasoning_effort
 
     """
     Prompt, based on the from https://arxiv.org/abs/2511.03080v1
@@ -62,7 +63,7 @@ class NormalizationLLM:
     """
 
     def normalize(self, text_to_normalize: str, force_normalization: bool = False) -> str:
-        if not force_normalization and not needs_text_normalization(text_to_normalize):
+        if not force_normalization and not self.needs_text_normalization(text_to_normalize):
             return text_to_normalize
 
         messages = [

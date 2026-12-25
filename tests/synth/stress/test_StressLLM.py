@@ -61,5 +61,37 @@ def test_callback_empty_text():
     assert result == ""
 
 
+def test_create_prompts_no_llm_needed():
+    llm = _make_llm()
+    prepared_text, prompts = llm.create_prompts("Без Яны.")
+
+    assert prepared_text == "Без Я́ны."
+    assert prompts == []
+
+
+def test_create_prompts_with_llm_word():
+    llm = _make_llm()
+    prepared_text, prompts = llm.create_prompts("Без Яны. Прыйшла Яна.")
+
+    assert prepared_text == "Без Я́ны. Прыйшла Яна."
+    assert len(prompts) == 1
+    prompt = prompts[0]
+    assert prompt["word"] == "Яна"
+    assert prepared_text[prompt["start"]:prompt["end"]] == "Яна"
+    assert len(prompt["messages"]) == 2
+    assert prompt["messages"][0]["role"] == "system"
+    assert "[Яна]" in prompt["messages"][0]["content"]
+    assert prompt["messages"][1] == {"role": "user", "content": "Без Яны. Прыйшла [Яна]."}
+    assert "A" in prompt["variants"]
+
+
+def test_create_prompts_empty_text():
+    llm = _make_llm()
+    prepared_text, prompts = llm.create_prompts("")
+
+    assert prepared_text == ""
+    assert prompts == []
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
